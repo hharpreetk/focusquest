@@ -1,0 +1,1797 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FocusQuest</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            display: ['Space Grotesk', 'system-ui', 'sans-serif']
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    html.dark body {
+      background-color: #090d16;
+      color: #f1f5f9;
+    }
+    html:not(.dark) body {
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+
+    html.dark .surface-card {
+      background-color: #111827;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    html:not(.dark) .surface-card {
+      background-color: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+      box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    }
+
+    html.dark .surface-sub {
+      background-color: #1e293b;
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    html:not(.dark) .surface-sub {
+      background-color: #f8fafc;
+      border: 1px solid rgba(15, 23, 42, 0.1);
+    }
+
+    /* Custom dropdown styling with clean right padding and inset chevron */
+    select.clean-select {
+      appearance: none;
+      -webkit-appearance: none;
+      -moz-appearance: none;
+      padding-right: 2.35rem !important;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: right 0.7rem center;
+      background-size: 1rem;
+    }
+
+    @keyframes impact-shake {
+      0%, 100% { transform: translate3d(0, 0, 0); }
+      15% { transform: translate3d(-7px, 4px, 0); }
+      30% { transform: translate3d(7px, -4px, 0); }
+      45% { transform: translate3d(-6px, -3px, 0); }
+      60% { transform: translate3d(6px, 3px, 0); }
+      75% { transform: translate3d(-3px, 2px, 0); }
+      90% { transform: translate3d(3px, -2px, 0); }
+    }
+    .impact-shake {
+      animation: impact-shake 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+    }
+
+    @keyframes flash-pop {
+      0% { transform: scale(0.72); opacity: 0; }
+      55% { transform: scale(1.05); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .flash-pop {
+      animation: flash-pop 0.34s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes card-reveal {
+      0% { transform: rotateY(80deg) scale(0.88); opacity: 0; }
+      100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+    }
+    .card-reveal {
+      animation: card-reveal 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+  </style>
+</head>
+<body class="h-[100dvh] w-full overflow-hidden flex flex-col font-sans antialiased select-none">
+  <div id="app-shell" class="w-full max-w-md mx-auto h-[100dvh] flex flex-col overflow-hidden relative">
+
+    <!-- Full-screen burst/spark canvas -->
+    <canvas id="fx-canvas" class="fixed inset-0 z-[75] pointer-events-none"></canvas>
+
+    <!-- Centered session completion celebration popup -->
+    <div id="completion-popup" class="hidden fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[2px] pointer-events-none">
+      <div class="flash-pop w-full max-w-xs surface-card rounded-3xl p-6 text-center border-2 border-indigo-400 shadow-2xl space-y-2">
+        <div id="completion-badge" class="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-400/40">
+          LOGGED
+        </div>
+        <div id="completion-title" class="font-display font-extrabold text-3xl text-white">
+          +30m STUDY
+        </div>
+        <div id="completion-sub" class="text-xs font-semibold text-slate-300">
+          +1 Focus Token earned
+        </div>
+      </div>
+    </div>
+
+    <!-- Compact Top Header (No overflowing date) -->
+    <header class="shrink-0 z-20 px-3.5 py-2.5 border-b border-slate-800/70 flex items-center justify-between gap-2 surface-card rounded-none border-x-0 border-t-0">
+      <!-- Focus Token Counter -->
+      <div class="flex items-center gap-2 px-2.5 py-1.5 rounded-xl surface-sub shrink-0" title="1 Focus Token per 30m of Study or Research">
+        <i data-lucide="coins" class="w-4 h-4 text-amber-400"></i>
+        <span id="hud-tokens" class="font-display font-extrabold text-sm text-amber-300">0</span>
+        <span class="text-[11px] font-bold text-slate-400 hidden xs:inline">Tokens</span>
+        <div class="w-10 h-1.5 rounded-full bg-slate-700/80 overflow-hidden">
+          <div id="hud-token-progress" class="h-full bg-amber-400 transition-all duration-300" style="width: 0%;"></div>
+        </div>
+      </div>
+
+      <!-- Streak + Boost + Settings -->
+      <div class="flex items-center gap-1.5 shrink-0">
+        <div class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl surface-sub">
+          <i data-lucide="flame" class="w-4 h-4 text-orange-400"></i>
+          <span id="hud-streak" class="font-display font-bold text-xs sm:text-sm">0d</span>
+        </div>
+
+        <button type="button" onclick="openBoostModal()" aria-label="Boost" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-bold transition">
+          <i data-lucide="zap" class="w-3.5 h-3.5"></i>
+          <span>Boost</span>
+        </button>
+
+        <button type="button" onclick="openSettingsModal()" aria-label="Settings" class="p-2 rounded-xl surface-sub hover:border-indigo-400/50 active:scale-95 text-slate-300 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Scrollable Tab Content Area -->
+    <main id="main-scroll" class="flex-1 min-h-0 overflow-y-auto px-3.5 py-3.5 space-y-3.5">
+
+      <!-- ==================== TAB 1: FOCUS ==================== -->
+      <section id="tab-focus" class="space-y-3.5">
+        <!-- Logger & Timer Card -->
+        <div class="surface-card rounded-3xl p-4 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h1 class="font-display font-bold text-lg">Session Logger</h1>
+            <button type="button" onclick="switchTab('plan')" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl surface-sub hover:border-indigo-400/50 text-xs font-bold text-indigo-300 transition">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+              <span>Plan Task</span>
+            </button>
+          </div>
+
+          <!-- Forced-Choice Category Selector (No pre-selected default until clicked) -->
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-bold text-slate-400">1. Choose Category (Required)</span>
+              <span id="category-status-label" class="text-[11px] font-bold text-amber-400">Select one to start or log</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <button type="button" id="cat-btn-study" onclick="selectCategory('study')" class="cat-choice surface-sub rounded-2xl py-2.5 px-2 flex flex-col items-center gap-1 text-xs font-bold transition border-2 border-transparent">
+                <i data-lucide="book-open" class="w-4 h-4 text-indigo-400"></i>
+                <span>Study</span>
+              </button>
+              <button type="button" id="cat-btn-research" onclick="selectCategory('research')" class="cat-choice surface-sub rounded-2xl py-2.5 px-2 flex flex-col items-center gap-1 text-xs font-bold transition border-2 border-transparent">
+                <i data-lucide="flask-conical" class="w-4 h-4 text-emerald-400"></i>
+                <span>Research</span>
+              </button>
+              <button type="button" id="cat-btn-work" onclick="selectCategory('work')" class="cat-choice surface-sub rounded-2xl py-2.5 px-2 flex flex-col items-center gap-1 text-xs font-bold transition border-2 border-transparent">
+                <i data-lucide="briefcase" class="w-4 h-4 text-amber-400"></i>
+                <span>Work</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Optional Sub-Tag Selector -->
+          <div>
+            <label for="focus-subtag-select" class="block text-xs font-bold text-slate-400 mb-1">2. Sub-Tag / Task (Optional)</label>
+            <select id="focus-subtag-select" class="clean-select w-full surface-sub rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-400">
+              <option value="">No specific sub-tag</option>
+            </select>
+          </div>
+
+          <!-- Live Timer Readout -->
+          <div class="surface-sub rounded-2xl p-3.5 text-center space-y-2">
+            <div class="flex items-center justify-between text-[11px] font-bold text-slate-400 px-1">
+              <span id="timer-mode-badge">STANDARD TIMER</span>
+              <span id="timer-selected-cat">NO CATEGORY SELECTED</span>
+            </div>
+            <div id="timer-display" class="font-display font-extrabold text-4xl tracking-tight tabular-nums">
+              00:00
+            </div>
+            <div class="flex items-center justify-center gap-2 pt-1">
+              <button type="button" id="btn-start-timer" onclick="startStandardTimer()" class="flex-1 py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition" disabled>
+                <i data-lucide="play" class="w-4 h-4"></i>
+                <span>Start</span>
+              </button>
+              <button type="button" id="btn-ignition-timer" onclick="startIgnitionTimer()" class="flex-1 py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition" disabled>
+                <i data-lucide="flame" class="w-4 h-4"></i>
+                <span>5m Ignition</span>
+              </button>
+              <button type="button" id="btn-finish-timer" onclick="finishActiveTimer()" class="hidden flex-1 py-2.5 px-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="check" class="w-4 h-4"></i>
+                <span>Log & Finish</span>
+              </button>
+              <button type="button" id="btn-cancel-timer" onclick="cancelActiveTimer()" class="hidden py-2.5 px-3 rounded-xl surface-card hover:bg-rose-500/20 text-rose-400 text-xs font-bold transition">
+                <i data-lucide="x" class="w-4 h-4"></i>
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Log Presets + Undo -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-slate-400">Quick Log Interval</span>
+              <button type="button" id="btn-undo-log" onclick="undoLastLog()" class="hidden inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-bold hover:bg-rose-500/25 transition">
+                <i data-lucide="undo-2" class="w-3 h-3"></i>
+                <span id="undo-label">Undo</span>
+              </button>
+            </div>
+            <div class="grid grid-cols-4 gap-2">
+              <button type="button" onclick="quickLog(15)" class="quick-log-btn py-2 rounded-xl surface-sub font-bold text-xs hover:border-indigo-400/60 disabled:opacity-40 disabled:pointer-events-none transition" disabled>+15m</button>
+              <button type="button" onclick="quickLog(30)" class="quick-log-btn py-2 rounded-xl surface-sub font-bold text-xs hover:border-indigo-400/60 disabled:opacity-40 disabled:pointer-events-none transition" disabled>+30m</button>
+              <button type="button" onclick="quickLog(45)" class="quick-log-btn py-2 rounded-xl surface-sub font-bold text-xs hover:border-indigo-400/60 disabled:opacity-40 disabled:pointer-events-none transition" disabled>+45m</button>
+              <button type="button" onclick="quickLog(60)" class="quick-log-btn py-2 rounded-xl surface-sub font-bold text-xs hover:border-indigo-400/60 disabled:opacity-40 disabled:pointer-events-none transition" disabled>+1h</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Separate Study & Research Daily Target Progress (Work has no target) -->
+        <div class="surface-card rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-bold text-base">Today's Targets</h2>
+            <button type="button" onclick="switchTab('plan')" class="text-xs font-bold text-indigo-400 hover:underline">Edit</button>
+          </div>
+
+          <!-- Study Target -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span class="flex items-center gap-1.5 text-indigo-300">
+                <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                <span>Study</span>
+              </span>
+              <span id="focus-study-target-text" class="text-slate-300">0m / 120m</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="focus-study-target-bar" class="h-full bg-indigo-500 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Research Target -->
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-xs font-bold">
+              <span class="flex items-center gap-1.5 text-emerald-300">
+                <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+                <span>Research</span>
+              </span>
+              <span id="focus-research-target-text" class="text-slate-300">0m / 90m</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="focus-research-target-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <p class="text-[11px] text-slate-400">Work intervals are tracked without a fixed daily target.</p>
+        </div>
+
+        <!-- Today's Logged Intervals -->
+        <div class="surface-card rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-bold text-base">Today's Logged Intervals</h2>
+            <span id="today-total-badge" class="text-xs font-extrabold text-indigo-300">0m total</span>
+          </div>
+          <div id="today-intervals-list" class="space-y-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: PLAN ==================== -->
+      <section id="tab-plan" class="hidden space-y-3.5">
+        <!-- Edit Today's Study & Research Targets -->
+        <div class="surface-card rounded-3xl p-4 space-y-3">
+          <h1 class="font-display font-bold text-lg">Today's Targets</h1>
+          <div class="grid grid-cols-2 gap-3">
+            <div class="surface-sub rounded-2xl p-3 space-y-1.5">
+              <label for="plan-study-target" class="flex items-center gap-1.5 text-xs font-bold text-indigo-300">
+                <i data-lucide="book-open" class="w-3.5 h-3.5"></i>
+                <span>Study (mins)</span>
+              </label>
+              <input id="plan-study-target" type="number" min="0" max="960" step="15" onchange="updateTargetsFromPlan()" class="w-full surface-card rounded-xl px-3 py-2 text-sm font-extrabold focus:outline-none focus:border-indigo-400" />
+            </div>
+            <div class="surface-sub rounded-2xl p-3 space-y-1.5">
+              <label for="plan-research-target" class="flex items-center gap-1.5 text-xs font-bold text-emerald-300">
+                <i data-lucide="flask-conical" class="w-3.5 h-3.5"></i>
+                <span>Research (mins)</span>
+              </label>
+              <input id="plan-research-target" type="number" min="0" max="960" step="15" onchange="updateTargetsFromPlan()" class="w-full surface-card rounded-xl px-3 py-2 text-sm font-extrabold focus:outline-none focus:border-emerald-400" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Add Task / Sub-Tag -->
+        <form onsubmit="handleAddTask(event)" class="surface-card rounded-3xl p-4 space-y-3">
+          <h2 class="font-display font-bold text-base">Add Task / Sub-Tag</h2>
+          <div>
+            <label for="new-task-title" class="block text-xs font-bold text-slate-400 mb-1">Task Name</label>
+            <input id="new-task-title" type="text" required maxlength="60" placeholder="e.g., Linear Algebra Problem Set" class="w-full surface-sub rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-400" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label for="new-task-cat" class="block text-xs font-bold text-slate-400 mb-1">Category</label>
+              <select id="new-task-cat" class="clean-select w-full surface-sub rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-indigo-400">
+                <option value="study">Study</option>
+                <option value="research">Research</option>
+                <option value="work">Work</option>
+              </select>
+            </div>
+            <div>
+              <label for="new-task-window" class="block text-xs font-bold text-slate-400 mb-1">Time Window (Optional)</label>
+              <select id="new-task-window" class="clean-select w-full surface-sub rounded-xl px-3 py-2 text-xs font-bold focus:outline-none focus:border-indigo-400">
+                <option value="">Anytime</option>
+                <option value="Morning">Morning</option>
+                <option value="Afternoon">Afternoon</option>
+                <option value="Evening">Evening</option>
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i>
+            <span>Save Task / Sub-Tag</span>
+          </button>
+        </form>
+
+        <!-- Planned Items List -->
+        <div class="surface-card rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-bold text-base">Planned Tasks</h2>
+            <span id="planned-count-badge" class="text-xs font-bold text-slate-400">0 items</span>
+          </div>
+          <div id="planned-tasks-list" class="space-y-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: STATS ==================== -->
+      <section id="tab-stats" class="hidden space-y-3.5">
+        <!-- Time Split Percentage Card -->
+        <div class="surface-card rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h1 class="font-display font-bold text-lg">Time Split</h1>
+            <span id="stats-total-logged" class="text-xs font-bold text-slate-400">0h 0m total</span>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="surface-sub rounded-2xl p-2.5">
+              <div class="text-[11px] font-bold text-indigo-300">Study</div>
+              <div id="split-study-pct" class="font-display font-extrabold text-lg mt-0.5">0%</div>
+              <div id="split-study-min" class="text-[11px] text-slate-400">0m</div>
+            </div>
+            <div class="surface-sub rounded-2xl p-2.5">
+              <div class="text-[11px] font-bold text-emerald-300">Research</div>
+              <div id="split-research-pct" class="font-display font-extrabold text-lg mt-0.5">0%</div>
+              <div id="split-research-min" class="text-[11px] text-slate-400">0m</div>
+            </div>
+            <div class="surface-sub rounded-2xl p-2.5">
+              <div class="text-[11px] font-bold text-amber-300">Work</div>
+              <div id="split-work-pct" class="font-display font-extrabold text-lg mt-0.5">0%</div>
+              <div id="split-work-min" class="text-[11px] text-slate-400">0m</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top Focus Task Card -->
+        <div class="surface-card rounded-3xl p-4 flex items-center justify-between gap-3">
+          <div class="space-y-0.5 min-w-0">
+            <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Top Focus Task</div>
+            <div id="top-task-name" class="font-display font-bold text-base truncate">No sub-tag logged yet</div>
+            <div id="top-task-meta" class="text-xs text-slate-400">Log intervals with a sub-tag to rank tasks</div>
+          </div>
+          <div id="top-task-duration" class="shrink-0 px-3 py-1.5 rounded-xl surface-sub font-display font-extrabold text-sm text-indigo-300">
+            0m
+          </div>
+        </div>
+
+        <!-- Expected vs. Actual Rectangular Bar Chart -->
+        <div class="surface-card rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="font-display font-bold text-base">Expected vs. Actual</h2>
+            <div class="inline-flex rounded-xl surface-sub p-0.5 text-[11px] font-bold">
+              <button type="button" id="gran-daily" onclick="setStatsGranularity('daily')" class="gran-btn px-2.5 py-1 rounded-lg bg-indigo-600 text-white transition">Daily</button>
+              <button type="button" id="gran-weekly" onclick="setStatsGranularity('weekly')" class="gran-btn px-2.5 py-1 rounded-lg text-slate-400 transition">Weekly</button>
+              <button type="button" id="gran-monthly" onclick="setStatsGranularity('monthly')" class="gran-btn px-2.5 py-1 rounded-lg text-slate-400 transition">Monthly</button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <select id="stats-filter-select" onchange="setStatsCategoryFilter(this.value)" class="clean-select surface-sub rounded-xl px-3 py-1.5 text-xs font-bold focus:outline-none focus:border-indigo-400">
+              <option value="focus">Study + Research</option>
+              <option value="study">Study Only</option>
+              <option value="research">Research Only</option>
+              <option value="work">Work Only</option>
+            </select>
+            <div class="flex items-center gap-3 text-[11px] font-bold text-slate-400">
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-slate-500/40 inline-block"></span>Expected</span>
+              <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-indigo-500 inline-block"></span>Actual</span>
+            </div>
+          </div>
+
+          <!-- Tight top/bottom spacing around rectangular bar chart -->
+          <div id="expected-actual-chart" class="w-full h-36 pt-1 pb-0"></div>
+        </div>
+
+        <!-- Today's Time Split Chart -->
+        <div class="surface-card rounded-3xl p-4 space-y-2.5">
+          <h2 class="font-display font-bold text-base">Today's Time Split</h2>
+          <div id="today-split-chart" class="flex items-center gap-4">
+            <!-- Donut + Legend rendered here -->
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 4: REWARDS ==================== -->
+      <section id="tab-rewards" class="hidden space-y-3.5">
+        <!-- Mystery Chest / Unlock Status Card -->
+        <div class="surface-card rounded-3xl p-4 space-y-3">
+          <div class="flex items-center justify-between">
+            <h1 class="font-display font-bold text-lg">Mystery Rewards</h1>
+            <span id="reward-unlock-badge" class="px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-400/30">
+              LOCKED
+            </span>
+          </div>
+          <p id="reward-unlock-desc" class="text-xs text-slate-400">
+            Unlocks after reaching today's Study & Research targets or after 7:00 PM. Costs 3 Focus Tokens per spin.
+          </p>
+
+          <button type="button" id="btn-spin-reward" onclick="spinMysteryReward()" class="w-full py-3 rounded-2xl bg-gradient-to-r from-indigo-600 via-purple-600 to-amber-500 hover:opacity-95 disabled:opacity-40 disabled:pointer-events-none active:scale-95 text-white font-display font-bold text-sm flex items-center justify-center gap-2 shadow-lg transition" disabled>
+            <i data-lucide="sparkles" class="w-4 h-4"></i>
+            <span>Spin Mystery Reward (3 Tokens)</span>
+          </button>
+        </div>
+
+        <!-- Add Reward to Pool -->
+        <form onsubmit="handleAddReward(event)" class="surface-card rounded-3xl p-4 space-y-2.5">
+          <h2 class="font-display font-bold text-base">Add Reward to Pool</h2>
+          <input id="new-reward-name" type="text" required maxlength="50" placeholder="e.g., Watch an action movie" class="w-full surface-sub rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-400" />
+          <input id="new-reward-img" type="url" placeholder="Optional image URL (https://...)" class="w-full surface-sub rounded-xl px-3 py-2 text-xs font-semibold focus:outline-none focus:border-indigo-400" />
+          <button type="submit" class="w-full py-2.5 rounded-xl surface-sub hover:border-indigo-400/60 active:scale-95 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+            <i data-lucide="plus" class="w-4 h-4 text-amber-400"></i>
+            <span>Add to Mystery Pool</span>
+          </button>
+        </form>
+
+        <!-- Reward Pool List -->
+        <div class="surface-card rounded-3xl p-4 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <h2 class="font-display font-bold text-base">Reward Pool</h2>
+            <span id="reward-pool-count" class="text-xs font-bold text-slate-400">0 items</span>
+          </div>
+          <div id="reward-pool-list" class="space-y-2">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Fixed/Non-Scrolling Bottom Navigation Bar -->
+    <nav class="shrink-0 z-20 border-t border-slate-800/80 surface-card rounded-none border-x-0 border-b-0 px-2 py-1.5">
+      <div class="grid grid-cols-4 gap-1">
+        <button type="button" id="nav-focus" onclick="switchTab('focus')" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition">
+          <i data-lucide="timer" class="w-4 h-4 mb-0.5"></i>
+          <span>Focus</span>
+        </button>
+        <button type="button" id="nav-plan" onclick="switchTab('plan')" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition">
+          <i data-lucide="list-todo" class="w-4 h-4 mb-0.5"></i>
+          <span>Plan</span>
+        </button>
+        <button type="button" id="nav-stats" onclick="switchTab('stats')" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition">
+          <i data-lucide="bar-chart-3" class="w-4 h-4 mb-0.5"></i>
+          <span>Stats</span>
+        </button>
+        <button type="button" id="nav-rewards" onclick="switchTab('rewards')" class="nav-tab flex flex-col items-center justify-center py-1.5 rounded-xl text-[11px] font-bold transition">
+          <i data-lucide="gift" class="w-4 h-4 mb-0.5"></i>
+          <span>Rewards</span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- Centered Modal Backdrop (Used for Boost, Reward Reveal, Settings) -->
+    <div id="center-modal" onclick="handleModalBackdropClick(event)" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+      <div id="center-modal-card" class="flash-pop w-full max-w-sm max-h-[82vh] overflow-y-auto surface-card rounded-3xl p-5 relative shadow-2xl">
+        <button type="button" onclick="closeModal()" aria-label="Close modal" class="absolute top-3.5 right-3.5 p-2 rounded-xl surface-sub text-slate-400 hover:text-white transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+        <div id="center-modal-content" class="pt-1"></div>
+      </div>
+    </div>
+
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'focusquest_clean_v1';
+
+    const BOOST_LINES = [
+      'One clean block right now beats waiting for the mood to strike.',
+      'Put 25 to 30 minutes on the board and earn your next Focus Token.',
+      'Study and research come first—keep your evening unwind clean.',
+      'Check your active task, pick a category, and start the clock.'
+    ];
+
+    const CATEGORY_COLORS = {
+      study: '#6366f1',
+      research: '#10b981',
+      work: '#f59e0b'
+    };
+
+    const CATEGORY_LABELS = {
+      study: 'Study',
+      research: 'Research',
+      work: 'Work'
+    };
+
+    function getTodayKey(offsetDays = 0) {
+      const d = new Date();
+      d.setDate(d.getDate() + offsetDays);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function createDefaultState() {
+      const today = getTodayKey(0);
+      return {
+        darkTheme: true,
+        soundEnabled: true,
+        activeTab: 'focus',
+        selectedCategory: null,
+        focusMinutesPool: 0, // fractional minutes toward next 30m token
+        tokens: 0,
+        streak: 0,
+        lastActiveDate: null,
+        targetsByDate: {
+          [today]: { study: 120, research: 90 }
+        },
+        tasks: [
+          { id: 't1', title: 'Core Concept Notes', category: 'study', timeWindow: 'Morning' },
+          { id: 't2', title: 'Paper & Literature Reading', category: 'research', timeWindow: 'Afternoon' }
+        ],
+        logs: [],
+        lastLogId: null,
+        rewards: [
+          { id: 'r1', name: 'Watch a Movie', imageUrl: '' },
+          { id: 'r2', name: 'Favorite Snack Break', imageUrl: '' },
+          { id: 'r3', name: 'Evening Walk & Music', imageUrl: '' }
+        ],
+        statsGranularity: 'daily',
+        statsCategory: 'focus',
+        timer: {
+          running: false,
+          ignition: false,
+          ignitionNotified: false,
+          startedAt: null,
+          accumulatedSec: 0,
+          category: null,
+          taskId: ''
+        }
+      };
+    }
+
+    let state = loadState();
+    let timerIntervalId = null;
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return createDefaultState();
+        const parsed = JSON.parse(raw);
+        const base = createDefaultState();
+        const merged = {
+          ...base,
+          ...parsed,
+          targetsByDate: {
+            ...base.targetsByDate,
+            ...(parsed.targetsByDate || {})
+          },
+          timer: {
+            ...base.timer,
+            ...(parsed.timer || {})
+          }
+        };
+        const today = getTodayKey(0);
+        if (!merged.targetsByDate[today]) {
+          merged.targetsByDate[today] = { study: 120, research: 90 };
+        }
+        // If timer was left running across reload, compute elapsed seconds cleanly
+        if (merged.timer.running && merged.timer.startedAt) {
+          const extraSec = Math.max(0, Math.floor((Date.now() - merged.timer.startedAt) / 1000));
+          merged.timer.accumulatedSec += extraSec;
+          merged.timer.startedAt = Date.now();
+        }
+        return merged;
+      } catch (err) {
+        console.error('Failed to load state:', err);
+        return createDefaultState();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (err) {
+        console.error('Failed to save state:', err);
+      }
+    }
+
+    function getTodayTargets() {
+      const today = getTodayKey(0);
+      if (!state.targetsByDate[today]) {
+        state.targetsByDate[today] = { study: 120, research: 90 };
+      }
+      return state.targetsByDate[today];
+    }
+
+    // ==================== WEB AUDIO SOUND EFFECTS ====================
+    const AudioFX = (() => {
+      let ctx = null;
+      function getCtx() {
+        if (!state.soundEnabled) return null;
+        if (!ctx) {
+          const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+          if (AudioContextClass) ctx = new AudioContextClass();
+        }
+        if (ctx && ctx.state === 'suspended') {
+          ctx.resume().catch(() => {});
+        }
+        return ctx;
+      }
+
+      function playTone(freq, startOffset, duration, type = 'triangle', gainPeak = 0.14) {
+        const c = getCtx();
+        if (!c) return;
+        const now = c.currentTime + startOffset;
+        const osc = c.createOscillator();
+        const gain = c.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(gainPeak, now + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(c.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        click() {
+          playTone(520, 0, 0.07, 'sine', 0.08);
+        },
+        complete() {
+          playTone(523.25, 0, 0.14, 'triangle', 0.15);
+          playTone(659.25, 0.09, 0.16, 'triangle', 0.15);
+          playTone(783.99, 0.18, 0.24, 'triangle', 0.17);
+          playTone(1046.5, 0.27, 0.34, 'sine', 0.16);
+        },
+        ignition() {
+          playTone(440, 0, 0.12, 'sawtooth', 0.09);
+          playTone(587.33, 0.1, 0.14, 'sawtooth', 0.1);
+          playTone(880, 0.2, 0.25, 'triangle', 0.14);
+        },
+        reward() {
+          [587.33, 739.99, 880, 1174.66].forEach((n, idx) => {
+            playTone(n, idx * 0.08, 0.28, 'triangle', 0.15);
+          });
+        }
+      };
+    })();
+
+    // ==================== VISUAL BURST & POPUP CELEBRATION ====================
+    const BurstFX = (() => {
+      const canvas = document.getElementById('fx-canvas');
+      const ctx = canvas.getContext('2d');
+      let particles = [];
+      let rafId = null;
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      function trigger(badgeText, titleText, subText, accentColor = '#6366f1') {
+        // Screen shake
+        const shell = document.getElementById('app-shell');
+        shell.classList.remove('impact-shake');
+        void shell.offsetWidth;
+        shell.classList.add('impact-shake');
+
+        // Centered celebration popup
+        const popup = document.getElementById('completion-popup');
+        document.getElementById('completion-badge').textContent = badgeText;
+        document.getElementById('completion-title').textContent = titleText;
+        document.getElementById('completion-sub').textContent = subText;
+        popup.classList.remove('hidden');
+        clearTimeout(trigger._hideTimer);
+        trigger._hideTimer = setTimeout(() => {
+          popup.classList.add('hidden');
+        }, 1600);
+
+        // Particle burst from screen center
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const palette = [accentColor, '#fbbf24', '#34d399', '#38bdf8', '#f472b6'];
+        for (let i = 0; i < 48; i++) {
+          const angle = (Math.PI * 2 * i) / 48 + (Math.random() - 0.5) * 0.25;
+          const speed = 3 + Math.random() * 8;
+          particles.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed - 1.5,
+            size: 3 + Math.random() * 4.5,
+            color: palette[i % palette.length],
+            alpha: 1,
+            decay: 0.018 + Math.random() * 0.015
+          });
+        }
+
+        if (!rafId) {
+          step();
+        }
+      }
+
+      function step() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        particles = particles.filter((p) => p.alpha > 0.02);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.vy += 0.18;
+          p.vx *= 0.98;
+          p.alpha -= p.decay;
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, p.alpha);
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (particles.length > 0) {
+          rafId = requestAnimationFrame(step);
+        } else {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          rafId = null;
+        }
+      }
+
+      return { trigger };
+    })();
+
+    // ==================== THEME & NAVIGATION ====================
+    function applyTheme() {
+      const root = document.documentElement;
+      if (state.darkTheme) {
+        root.classList.add('dark');
+      } else {
+        root.classList.remove('dark');
+      }
+    }
+
+    function switchTab(tabName) {
+      AudioFX.click();
+      state.activeTab = tabName;
+      saveState();
+
+      const tabs = ['focus', 'plan', 'stats', 'rewards'];
+      tabs.forEach((t) => {
+        const section = document.getElementById(`tab-${t}`);
+        const navBtn = document.getElementById(`nav-${t}`);
+        if (t === tabName) {
+          section.classList.remove('hidden');
+          navBtn.classList.add('bg-indigo-600/20', 'text-indigo-300');
+          navBtn.classList.remove('text-slate-400');
+        } else {
+          section.classList.add('hidden');
+          navBtn.classList.remove('bg-indigo-600/20', 'text-indigo-300');
+          navBtn.classList.add('text-slate-400');
+        }
+      });
+
+      document.getElementById('main-scroll').scrollTop = 0;
+      renderAll();
+    }
+
+    // ==================== CATEGORY & TIMER LOGIC ====================
+    function selectCategory(cat) {
+      if (state.timer.running) return;
+      AudioFX.click();
+      state.selectedCategory = cat;
+      saveState();
+      renderFocusControls();
+    }
+
+    function getCurrentElapsedSec() {
+      let sec = state.timer.accumulatedSec || 0;
+      if (state.timer.running && state.timer.startedAt) {
+        sec += Math.max(0, Math.floor((Date.now() - state.timer.startedAt) / 1000));
+      }
+      return sec;
+    }
+
+    function startStandardTimer() {
+      if (!state.selectedCategory || state.timer.running) return;
+      AudioFX.click();
+      state.timer = {
+        running: true,
+        ignition: false,
+        ignitionNotified: false,
+        startedAt: Date.now(),
+        accumulatedSec: 0,
+        category: state.selectedCategory,
+        taskId: document.getElementById('focus-subtag-select').value || ''
+      };
+      saveState();
+      ensureTimerLoop();
+      renderFocusControls();
+    }
+
+    function startIgnitionTimer() {
+      if (!state.selectedCategory || state.timer.running) return;
+      AudioFX.click();
+      state.timer = {
+        running: true,
+        ignition: true,
+        ignitionNotified: false,
+        startedAt: Date.now(),
+        accumulatedSec: 0,
+        category: state.selectedCategory,
+        taskId: document.getElementById('focus-subtag-select').value || ''
+      };
+      saveState();
+      ensureTimerLoop();
+      renderFocusControls();
+    }
+
+    function finishActiveTimer() {
+      const totalSec = getCurrentElapsedSec();
+      const minutes = Math.max(1, Math.round(totalSec / 60));
+      const cat = state.timer.category || state.selectedCategory;
+      const taskId = state.timer.taskId || '';
+
+      state.timer = {
+        running: false,
+        ignition: false,
+        ignitionNotified: false,
+        startedAt: null,
+        accumulatedSec: 0,
+        category: null,
+        taskId: ''
+      };
+      stopTimerLoop();
+
+      if (cat) {
+        recordInterval(cat, minutes, taskId);
+      } else {
+        saveState();
+        renderAll();
+      }
+    }
+
+    function cancelActiveTimer() {
+      AudioFX.click();
+      state.timer = {
+        running: false,
+        ignition: false,
+        ignitionNotified: false,
+        startedAt: null,
+        accumulatedSec: 0,
+        category: null,
+        taskId: ''
+      };
+      stopTimerLoop();
+      saveState();
+      renderAll();
+    }
+
+    function quickLog(minutes) {
+      if (!state.selectedCategory) return;
+      const taskId = document.getElementById('focus-subtag-select').value || '';
+      recordInterval(state.selectedCategory, minutes, taskId);
+    }
+
+    function recordInterval(category, minutes, taskId) {
+      const today = getTodayKey(0);
+      const logEntry = {
+        id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        date: today,
+        category,
+        minutes,
+        taskId,
+        createdAt: Date.now()
+      };
+
+      state.logs.unshift(logEntry);
+      state.lastLogId = logEntry.id;
+
+      // Update streak if logging on a new day
+      if (state.lastActiveDate !== today) {
+        const yesterday = getTodayKey(-1);
+        state.streak = state.lastActiveDate === yesterday ? (state.streak || 0) + 1 : 1;
+        state.lastActiveDate = today;
+      }
+
+      // Mint 1 Focus Token per 30m of Study or Research
+      let mintedTokens = 0;
+      if (category === 'study' || category === 'research') {
+        state.focusMinutesPool += minutes;
+        mintedTokens = Math.floor(state.focusMinutesPool / 30);
+        if (mintedTokens > 0) {
+          state.tokens += mintedTokens;
+          state.focusMinutesPool -= mintedTokens * 30;
+        }
+      }
+
+      saveState();
+      AudioFX.complete();
+
+      const subText = mintedTokens > 0
+        ? `+${mintedTokens} Focus Token${mintedTokens > 1 ? 's' : ''} earned!`
+        : (category === 'study' || category === 'research')
+          ? `${30 - state.focusMinutesPool}m until next Focus Token`
+          : 'Work interval recorded';
+
+      BurstFX.trigger(
+        CATEGORY_LABELS[category].toUpperCase(),
+        `+${minutes}m ${CATEGORY_LABELS[category].toUpperCase()}`,
+        subText,
+        CATEGORY_COLORS[category]
+      );
+
+      renderAll();
+    }
+
+    function undoLastLog() {
+      if (!state.lastLogId) return;
+      const idx = state.logs.findIndex((l) => l.id === state.lastLogId);
+      if (idx === -1) {
+        state.lastLogId = null;
+        saveState();
+        renderAll();
+        return;
+      }
+
+      const removed = state.logs[idx];
+      state.logs.splice(idx, 1);
+
+      if (removed.category === 'study' || removed.category === 'research') {
+        const totalPoolMinutes = state.tokens * 30 + state.focusMinutesPool - removed.minutes;
+        const clamped = Math.max(0, totalPoolMinutes);
+        state.tokens = Math.floor(clamped / 30);
+        state.focusMinutesPool = clamped % 30;
+      }
+
+      state.lastLogId = null;
+      AudioFX.click();
+      saveState();
+      renderAll();
+    }
+
+    function ensureTimerLoop() {
+      stopTimerLoop();
+      if (!state.timer.running) return;
+      timerIntervalId = setInterval(() => {
+        const sec = getCurrentElapsedSec();
+        if (state.timer.ignition && !state.timer.ignitionNotified && sec >= 300) {
+          state.timer.ignitionNotified = true;
+          saveState();
+          AudioFX.ignition();
+          BurstFX.trigger('5M IGNITION', '5:00 REACHED', 'Momentum unlocked—keep going!', '#f59e0b');
+        }
+        renderTimerReadout();
+      }, 500);
+    }
+
+    function stopTimerLoop() {
+      if (timerIntervalId) {
+        clearInterval(timerIntervalId);
+        timerIntervalId = null;
+      }
+    }
+
+    function renderTimerReadout() {
+      const sec = getCurrentElapsedSec();
+      const mins = Math.floor(sec / 60);
+      const remSec = sec % 60;
+      document.getElementById('timer-display').textContent =
+        `${String(mins).padStart(2, '0')}:${String(remSec).padStart(2, '0')}`;
+
+      const modeBadge = document.getElementById('timer-mode-badge');
+      const activeCat = state.timer.running ? state.timer.category : state.selectedCategory;
+      document.getElementById('timer-selected-cat').textContent = activeCat
+        ? `${CATEGORY_LABELS[activeCat].toUpperCase()} SELECTED`
+        : 'NO CATEGORY SELECTED';
+
+      if (state.timer.running) {
+        modeBadge.textContent = state.timer.ignition ? '5M IGNITION ACTIVE' : 'TIMER RUNNING';
+        modeBadge.className = state.timer.ignition
+          ? 'text-amber-400 font-extrabold'
+          : 'text-emerald-400 font-extrabold';
+        document.getElementById('btn-start-timer').classList.add('hidden');
+        document.getElementById('btn-ignition-timer').classList.add('hidden');
+        document.getElementById('btn-finish-timer').classList.remove('hidden');
+        document.getElementById('btn-cancel-timer').classList.remove('hidden');
+      } else {
+        modeBadge.textContent = 'STANDARD TIMER';
+        modeBadge.className = 'text-slate-400 font-bold';
+        document.getElementById('btn-start-timer').classList.remove('hidden');
+        document.getElementById('btn-ignition-timer').classList.remove('hidden');
+        document.getElementById('btn-finish-timer').classList.add('hidden');
+        document.getElementById('btn-cancel-timer').classList.add('hidden');
+      }
+    }
+
+    function renderFocusControls() {
+      const hasCat = Boolean(state.selectedCategory);
+      const isRunning = state.timer.running;
+
+      ['study', 'research', 'work'].forEach((cat) => {
+        const btn = document.getElementById(`cat-btn-${cat}`);
+        const isSelected = state.selectedCategory === cat;
+        btn.classList.toggle('border-indigo-400', isSelected && cat === 'study');
+        btn.classList.toggle('border-emerald-400', isSelected && cat === 'research');
+        btn.classList.toggle('border-amber-400', isSelected && cat === 'work');
+        btn.classList.toggle('bg-indigo-500/15', isSelected && cat === 'study');
+        btn.classList.toggle('bg-emerald-500/15', isSelected && cat === 'research');
+        btn.classList.toggle('bg-amber-500/15', isSelected && cat === 'work');
+        btn.disabled = isRunning;
+      });
+
+      const statusEl = document.getElementById('category-status-label');
+      if (hasCat) {
+        statusEl.textContent = `${CATEGORY_LABELS[state.selectedCategory]} ready`;
+        statusEl.className = 'text-[11px] font-bold text-emerald-400';
+      } else {
+        statusEl.textContent = 'Select one to start or log';
+        statusEl.className = 'text-[11px] font-bold text-amber-400';
+      }
+
+      document.getElementById('btn-start-timer').disabled = !hasCat || isRunning;
+      document.getElementById('btn-ignition-timer').disabled = !hasCat || isRunning;
+      document.querySelectorAll('.quick-log-btn').forEach((b) => {
+        b.disabled = !hasCat || isRunning;
+      });
+
+      // Populate sub-tag dropdown
+      const select = document.getElementById('focus-subtag-select');
+      const prevVal = select.value;
+      select.innerHTML = `<option value="">No specific sub-tag</option>`;
+      state.tasks.forEach((t) => {
+        const opt = document.createElement('option');
+        opt.value = t.id;
+        opt.textContent = `${t.title} (${CATEGORY_LABELS[t.category]})`;
+        select.appendChild(opt);
+      });
+      if (state.tasks.some((t) => t.id === prevVal)) {
+        select.value = prevVal;
+      }
+
+      // Undo button state
+      const undoBtn = document.getElementById('btn-undo-log');
+      const lastEntry = state.lastLogId ? state.logs.find((l) => l.id === state.lastLogId) : null;
+      if (lastEntry) {
+        undoBtn.classList.remove('hidden');
+        document.getElementById('undo-label').textContent = `Undo +${lastEntry.minutes}m ${CATEGORY_LABELS[lastEntry.category]}`;
+      } else {
+        undoBtn.classList.add('hidden');
+      }
+
+      renderTimerReadout();
+    }
+
+    // ==================== PLAN TAB ====================
+    function updateTargetsFromPlan() {
+      const studyVal = Math.max(0, parseInt(document.getElementById('plan-study-target').value, 10) || 0);
+      const researchVal = Math.max(0, parseInt(document.getElementById('plan-research-target').value, 10) || 0);
+      const today = getTodayKey(0);
+      state.targetsByDate[today] = { study: studyVal, research: researchVal };
+      saveState();
+      renderTargetsProgress();
+      renderStats();
+    }
+
+    function handleAddTask(e) {
+      e.preventDefault();
+      const titleInput = document.getElementById('new-task-title');
+      const catSelect = document.getElementById('new-task-cat');
+      const winSelect = document.getElementById('new-task-window');
+      const title = titleInput.value.trim();
+      if (!title) return;
+
+      state.tasks.unshift({
+        id: `task_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        title,
+        category: catSelect.value,
+        timeWindow: winSelect.value
+      });
+
+      titleInput.value = '';
+      winSelect.value = '';
+      AudioFX.click();
+      saveState();
+      renderAll();
+    }
+
+    function deleteTask(taskId) {
+      AudioFX.click();
+      state.tasks = state.tasks.filter((t) => t.id !== taskId);
+      saveState();
+      renderAll();
+    }
+
+    function renderPlanTab() {
+      const targets = getTodayTargets();
+      const studyInput = document.getElementById('plan-study-target');
+      const researchInput = document.getElementById('plan-research-target');
+      if (document.activeElement !== studyInput) studyInput.value = targets.study;
+      if (document.activeElement !== researchInput) researchInput.value = targets.research;
+
+      document.getElementById('planned-count-badge').textContent = `${state.tasks.length} item${state.tasks.length === 1 ? '' : 's'}`;
+      const list = document.getElementById('planned-tasks-list');
+
+      if (state.tasks.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 py-2">No tasks added yet. Add a sub-tag above to organize your day.</p>`;
+        return;
+      }
+
+      list.innerHTML = state.tasks.map((t) => {
+        const badgeColor =
+          t.category === 'study'
+            ? 'bg-indigo-500/20 text-indigo-300'
+            : t.category === 'research'
+              ? 'bg-emerald-500/20 text-emerald-300'
+              : 'bg-amber-500/20 text-amber-300';
+        return `
+          <div class="surface-sub rounded-2xl px-3 py-2.5 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-bold truncate">${escapeHtml(t.title)}</div>
+              <div class="flex items-center gap-1.5 mt-1">
+                <span class="px-2 py-0.5 rounded-md text-[10px] font-extrabold ${badgeColor}">${CATEGORY_LABELS[t.category]}</span>
+                ${t.timeWindow ? `<span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-700/70 text-slate-300">${escapeHtml(t.timeWindow)}</span>` : ''}
+              </div>
+            </div>
+            <button type="button" onclick="deleteTask('${t.id}')" aria-label="Delete task" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i>
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== TARGETS & TODAY'S LOGS ====================
+    function renderTargetsProgress() {
+      const today = getTodayKey(0);
+      const todayLogs = state.logs.filter((l) => l.date === today);
+      const studyMin = todayLogs.filter((l) => l.category === 'study').reduce((s, l) => s + l.minutes, 0);
+      const researchMin = todayLogs.filter((l) => l.category === 'research').reduce((s, l) => s + l.minutes, 0);
+      const totalMin = todayLogs.reduce((s, l) => s + l.minutes, 0);
+
+      const targets = getTodayTargets();
+      const studyPct = targets.study > 0 ? Math.min(100, Math.round((studyMin / targets.study) * 100)) : 100;
+      const researchPct = targets.research > 0 ? Math.min(100, Math.round((researchMin / targets.research) * 100)) : 100;
+
+      document.getElementById('focus-study-target-text').textContent = `${studyMin}m / ${targets.study}m`;
+      document.getElementById('focus-study-target-bar').style.width = `${studyPct}%`;
+
+      document.getElementById('focus-research-target-text').textContent = `${researchMin}m / ${targets.research}m`;
+      document.getElementById('focus-research-target-bar').style.width = `${researchPct}%`;
+
+      document.getElementById('today-total-badge').textContent = `${totalMin}m total`;
+
+      const listEl = document.getElementById('today-intervals-list');
+      if (todayLogs.length === 0) {
+        listEl.innerHTML = `<p class="text-xs text-slate-400 py-2">No intervals logged today yet.</p>`;
+        return;
+      }
+
+      const taskMap = Object.fromEntries(state.tasks.map((t) => [t.id, t.title]));
+      listEl.innerHTML = todayLogs.map((l) => {
+        const dotColor =
+          l.category === 'study' ? 'bg-indigo-400' : l.category === 'research' ? 'bg-emerald-400' : 'bg-amber-400';
+        const subTitle = l.taskId && taskMap[l.taskId] ? ` • ${escapeHtml(taskMap[l.taskId])}` : '';
+        return `
+          <div class="surface-sub rounded-2xl px-3 py-2 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2.5 h-2.5 rounded-full shrink-0 ${dotColor}"></span>
+              <span class="text-xs font-bold truncate">${CATEGORY_LABELS[l.category]}${subTitle}</span>
+            </div>
+            <span class="font-display font-extrabold text-xs shrink-0 text-slate-200">+${l.minutes}m</span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    // ==================== STATS TAB ====================
+    function setStatsGranularity(gran) {
+      AudioFX.click();
+      state.statsGranularity = gran;
+      saveState();
+      renderStats();
+    }
+
+    function setStatsCategoryFilter(cat) {
+      AudioFX.click();
+      state.statsCategory = cat;
+      saveState();
+      renderStats();
+    }
+
+    function renderStats() {
+      ['daily', 'weekly', 'monthly'].forEach((g) => {
+        const btn = document.getElementById(`gran-${g}`);
+        const active = state.statsGranularity === g;
+        btn.classList.toggle('bg-indigo-600', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-slate-400', !active);
+      });
+
+      const filterSelect = document.getElementById('stats-filter-select');
+      filterSelect.value = state.statsCategory;
+
+      // Time split across all logs
+      const studyTotal = state.logs.filter((l) => l.category === 'study').reduce((s, l) => s + l.minutes, 0);
+      const researchTotal = state.logs.filter((l) => l.category === 'research').reduce((s, l) => s + l.minutes, 0);
+      const workTotal = state.logs.filter((l) => l.category === 'work').reduce((s, l) => s + l.minutes, 0);
+      const grandTotal = studyTotal + researchTotal + workTotal;
+
+      const pct = (val) => (grandTotal > 0 ? `${Math.round((val / grandTotal) * 100)}%` : '0%');
+      document.getElementById('stats-total-logged').textContent = `${Math.floor(grandTotal / 60)}h ${grandTotal % 60}m total`;
+      document.getElementById('split-study-pct').textContent = pct(studyTotal);
+      document.getElementById('split-study-min').textContent = `${studyTotal}m`;
+      document.getElementById('split-research-pct').textContent = pct(researchTotal);
+      document.getElementById('split-research-min').textContent = `${researchTotal}m`;
+      document.getElementById('split-work-pct').textContent = pct(workTotal);
+      document.getElementById('split-work-min').textContent = `${workTotal}m`;
+
+      // Top focus task
+      const byTask = {};
+      state.logs.forEach((l) => {
+        if (!l.taskId) return;
+        byTask[l.taskId] = (byTask[l.taskId] || 0) + l.minutes;
+      });
+      const taskTitleMap = Object.fromEntries(state.tasks.map((t) => [t.id, t.title]));
+      const rankedTasks = Object.entries(byTask)
+        .filter(([id]) => Boolean(taskTitleMap[id]))
+        .sort((a, b) => b[1] - a[1]);
+
+      if (rankedTasks.length > 0) {
+        const [topId, topMin] = rankedTasks[0];
+        document.getElementById('top-task-name').textContent = taskTitleMap[topId];
+        document.getElementById('top-task-meta').textContent = 'Most logged sub-tag';
+        document.getElementById('top-task-duration').textContent = `${topMin}m`;
+      } else {
+        document.getElementById('top-task-name').textContent = 'No sub-tag logged yet';
+        document.getElementById('top-task-meta').textContent = 'Log intervals with a sub-tag to rank tasks';
+        document.getElementById('top-task-duration').textContent = '0m';
+      }
+
+      renderExpectedVsActualChart();
+      renderTodaySplitDonut();
+    }
+
+    function buildChartBuckets() {
+      const gran = state.statsGranularity;
+      if (gran === 'daily') {
+        const buckets = [];
+        for (let i = 6; i >= 0; i--) {
+          const key = getTodayKey(-i);
+          const d = new Date();
+          d.setDate(d.getDate() - i);
+          const label = d.toLocaleDateString(undefined, { weekday: 'short' });
+          const dayLogs = state.logs.filter((l) => l.date === key);
+          const t = state.targetsByDate[key] || { study: 120, research: 90 };
+          buckets.push({
+            label,
+            study: dayLogs.filter((l) => l.category === 'study').reduce((s, l) => s + l.minutes, 0),
+            research: dayLogs.filter((l) => l.category === 'research').reduce((s, l) => s + l.minutes, 0),
+            work: dayLogs.filter((l) => l.category === 'work').reduce((s, l) => s + l.minutes, 0),
+            expectedStudy: t.study,
+            expectedResearch: t.research
+          });
+        }
+        return buckets;
+      }
+
+      if (gran === 'weekly') {
+        // 4 rolling 7-day buckets
+        const buckets = [];
+        for (let w = 3; w >= 0; w--) {
+          let study = 0, research = 0, work = 0, expStudy = 0, expResearch = 0;
+          for (let dOffset = 0; dOffset < 7; dOffset++) {
+            const totalOffset = -(w * 7 + (6 - dOffset));
+            const key = getTodayKey(totalOffset);
+            const dayLogs = state.logs.filter((l) => l.date === key);
+            const t = state.targetsByDate[key] || { study: 120, research: 90 };
+            study += dayLogs.filter((l) => l.category === 'study').reduce((s, l) => s + l.minutes, 0);
+            research += dayLogs.filter((l) => l.category === 'research').reduce((s, l) => s + l.minutes, 0);
+            work += dayLogs.filter((l) => l.category === 'work').reduce((s, l) => s + l.minutes, 0);
+            expStudy += t.study;
+            expResearch += t.research;
+          }
+          buckets.push({
+            label: w === 0 ? 'This Wk' : `W-${w}`,
+            study,
+            research,
+            work,
+            expectedStudy: expStudy,
+            expectedResearch: expResearch
+          });
+        }
+        return buckets;
+      }
+
+      // Monthly: group existing logs & targets by YYYY-MM (up to last 4 months)
+      const monthKeysSet = new Set();
+      state.logs.forEach((l) => monthKeysSet.add(l.date.slice(0, 7)));
+      Object.keys(state.targetsByDate).forEach((dk) => monthKeysSet.add(dk.slice(0, 7)));
+      monthKeysSet.add(getTodayKey(0).slice(0, 7));
+
+      const sortedMonths = Array.from(monthKeysSet).sort().slice(-4);
+      return sortedMonths.map((ym) => {
+        const monthLogs = state.logs.filter((l) => l.date.startsWith(ym));
+        const targetEntries = Object.entries(state.targetsByDate).filter(([dk]) => dk.startsWith(ym));
+        const expStudy = targetEntries.reduce((s, [, v]) => s + (v.study || 0), 0);
+        const expResearch = targetEntries.reduce((s, [, v]) => s + (v.research || 0), 0);
+        const [yStr, mStr] = ym.split('-');
+        const labelDate = new Date(Number(yStr), Number(mStr) - 1, 1);
+        return {
+          label: labelDate.toLocaleDateString(undefined, { month: 'short' }),
+          study: monthLogs.filter((l) => l.category === 'study').reduce((s, l) => s + l.minutes, 0),
+          research: monthLogs.filter((l) => l.category === 'research').reduce((s, l) => s + l.minutes, 0),
+          work: monthLogs.filter((l) => l.category === 'work').reduce((s, l) => s + l.minutes, 0),
+          expectedStudy: expStudy,
+          expectedResearch: expResearch
+        };
+      });
+    }
+
+    function renderExpectedVsActualChart() {
+      const container = document.getElementById('expected-actual-chart');
+      const buckets = buildChartBuckets();
+      const filter = state.statsCategory;
+
+      const getActual = (b) => {
+        if (filter === 'study') return b.study;
+        if (filter === 'research') return b.research;
+        if (filter === 'work') return b.work;
+        return b.study + b.research;
+      };
+
+      const getExpected = (b) => {
+        if (filter === 'study') return b.expectedStudy;
+        if (filter === 'research') return b.expectedResearch;
+        if (filter === 'work') return 0;
+        return b.expectedStudy + b.expectedResearch;
+      };
+
+      const maxVal = Math.max(
+        60,
+        ...buckets.map((b) => Math.max(getActual(b), getExpected(b)))
+      );
+
+      const svgW = 420;
+      const svgH = 140;
+      const padL = 32;
+      const padR = 8;
+      const padT = 8;
+      const padB = 20;
+      const plotW = svgW - padL - padR;
+      const plotH = svgH - padT - padB;
+      const stepW = plotW / buckets.length;
+      const barW = Math.min(26, Math.max(12, stepW * 0.48));
+
+      let svg = `<svg viewBox="0 0 ${svgW} ${svgH}" class="w-full h-full overflow-visible">`;
+
+      // Subtle baseline & mid gridline
+      [0, 0.5, 1].forEach((f) => {
+        const y = padT + plotH - f * plotH;
+        const hrs = ((f * maxVal) / 60).toFixed(1);
+        svg += `<line x1="${padL}" y1="${y}" x2="${svgW - padR}" y2="${y}" stroke="rgba(148,163,184,0.14)" stroke-width="1" />`;
+        svg += `<text x="${padL - 5}" y="${y + 3}" text-anchor="end" fill="#94a3b8" font-size="9.5" font-weight="700">${hrs}h</text>`;
+      });
+
+      const barColor =
+        filter === 'research' ? '#10b981' : filter === 'work' ? '#f59e0b' : '#6366f1';
+
+      buckets.forEach((b, i) => {
+        const centerX = padL + i * stepW + stepW / 2;
+        const x = centerX - barW / 2;
+        const baseY = padT + plotH;
+
+        const exp = getExpected(b);
+        const act = getActual(b);
+
+        // Subtle grey expected bar behind/slightly wider
+        if (exp > 0) {
+          const expH = Math.max(2, (exp / maxVal) * plotH);
+          svg += `<rect x="${x - 2}" y="${baseY - expH}" width="${barW + 4}" height="${expH}" rx="4" fill="rgba(148,163,184,0.24)" />`;
+        }
+
+        // Actual bar
+        if (act > 0) {
+          const actH = Math.max(3, (act / maxVal) * plotH);
+          svg += `<rect x="${x}" y="${baseY - actH}" width="${barW}" height="${actH}" rx="4" fill="${barColor}" />`;
+        }
+
+        svg += `<text x="${centerX}" y="${svgH - 4}" text-anchor="middle" fill="#94a3b8" font-size="9.5" font-weight="700">${b.label}</text>`;
+      });
+
+      svg += `</svg>`;
+      container.innerHTML = svg;
+    }
+
+    function renderTodaySplitDonut() {
+      const today = getTodayKey(0);
+      const todayLogs = state.logs.filter((l) => l.date === today);
+      const sMin = todayLogs.filter((l) => l.category === 'study').reduce((sum, l) => sum + l.minutes, 0);
+      const rMin = todayLogs.filter((l) => l.category === 'research').reduce((sum, l) => sum + l.minutes, 0);
+      const wMin = todayLogs.filter((l) => l.category === 'work').reduce((sum, l) => sum + l.minutes, 0);
+      const total = sMin + rMin + wMin;
+
+      const wrap = document.getElementById('today-split-chart');
+      if (total === 0) {
+        wrap.innerHTML = `<p class="text-xs text-slate-400 py-2">No intervals logged today yet.</p>`;
+        return;
+      }
+
+      const radius = 34;
+      const circ = 2 * Math.PI * radius;
+      const segments = [
+        { label: 'Study', min: sMin, color: '#6366f1' },
+        { label: 'Research', min: rMin, color: '#10b981' },
+        { label: 'Work', min: wMin, color: '#f59e0b' }
+      ].filter((seg) => seg.min > 0);
+
+      let offset = 0;
+      const circlesSvg = segments.map((seg) => {
+        const len = (seg.min / total) * circ;
+        const c = `<circle cx="44" cy="44" r="${radius}" fill="transparent" stroke="${seg.color}" stroke-width="11" stroke-dasharray="${len} ${circ}" stroke-dashoffset="${-offset}" transform="rotate(-90 44 44)" />`;
+        offset += len;
+        return c;
+      }).join('');
+
+      const legendHtml = segments.map((seg) => `
+        <div class="flex items-center justify-between text-xs font-bold">
+          <span class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full" style="background:${seg.color}"></span>
+            <span>${seg.label}</span>
+          </span>
+          <span class="text-slate-300">${seg.min}m (${Math.round((seg.min / total) * 100)}%)</span>
+        </div>
+      `).join('');
+
+      wrap.innerHTML = `
+        <svg width="88" height="88" viewBox="0 0 88 88" class="shrink-0">
+          <circle cx="44" cy="44" r="${radius}" fill="transparent" stroke="rgba(148,163,184,0.15)" stroke-width="11" />
+          ${circlesSvg}
+          <text x="44" y="47" text-anchor="middle" fill="#f1f5f9" font-size="12" font-weight="800">${total}m</text>
+        </svg>
+        <div class="flex-1 space-y-1.5">${legendHtml}</div>
+      `;
+    }
+
+    // ==================== REWARDS TAB ====================
+    function isRewardUnlocked() {
+      const nowHour = new Date().getHours();
+      const afterEveningCutoff = nowHour >= 19; // 7:00 PM or later
+
+      const today = getTodayKey(0);
+      const todayLogs = state.logs.filter((l) => l.date === today);
+      const studyMin = todayLogs.filter((l) => l.category === 'study').reduce((s, l) => s + l.minutes, 0);
+      const researchMin = todayLogs.filter((l) => l.category === 'research').reduce((s, l) => s + l.minutes, 0);
+      const targets = getTodayTargets();
+      const targetsMet = studyMin >= targets.study && researchMin >= targets.research;
+
+      return { unlocked: afterEveningCutoff || targetsMet, afterEveningCutoff, targetsMet };
+    }
+
+    function renderRewardsTab() {
+      const status = isRewardUnlocked();
+      const badge = document.getElementById('reward-unlock-badge');
+      const desc = document.getElementById('reward-unlock-desc');
+      const spinBtn = document.getElementById('btn-spin-reward');
+
+      if (status.unlocked) {
+        badge.textContent = 'UNLOCKED';
+        badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        desc.textContent = status.targetsMet
+          ? "Today's Study & Research targets are met! Spend 3 Focus Tokens for a mystery reward."
+          : "Evening window active (after 7:00 PM). Spend 3 Focus Tokens for a mystery reward.";
+      } else {
+        badge.textContent = 'LOCKED';
+        badge.className = 'px-2.5 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-300 border border-amber-400/30';
+        desc.textContent = "Unlocks after reaching today's Study & Research targets or after 7:00 PM. Costs 3 Focus Tokens per spin.";
+      }
+
+      spinBtn.disabled = !(status.unlocked && state.tokens >= 3 && state.rewards.length > 0);
+
+      document.getElementById('reward-pool-count').textContent = `${state.rewards.length} item${state.rewards.length === 1 ? '' : 's'}`;
+      const list = document.getElementById('reward-pool-list');
+
+      if (state.rewards.length === 0) {
+        list.innerHTML = `<p class="text-xs text-slate-400 py-2">No rewards in pool yet. Add one above.</p>`;
+        return;
+      }
+
+      list.innerHTML = state.rewards.map((r) => `
+        <div class="surface-sub rounded-2xl p-2.5 flex items-center justify-between gap-2.5">
+          <div class="flex items-center gap-2.5 min-w-0">
+            ${r.imageUrl
+              ? `<img src="${escapeAttr(r.imageUrl)}" alt="${escapeAttr(r.name)}" onerror="this.style.display='none'" class="w-10 h-10 rounded-xl object-cover shrink-0 bg-slate-800" />`
+              : `<div class="w-10 h-10 rounded-xl bg-indigo-500/15 flex items-center justify-center shrink-0"><i data-lucide="gift" class="w-4 h-4 text-amber-400"></i></div>`
+            }
+            <span class="text-xs font-bold truncate">${escapeHtml(r.name)}</span>
+          </div>
+          <button type="button" onclick="deleteReward('${r.id}')" aria-label="Remove reward" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 transition">
+            <i data-lucide="trash-2" class="w-4 h-4"></i>
+          </button>
+        </div>
+      `).join('');
+    }
+
+    function handleAddReward(e) {
+      e.preventDefault();
+      const nameInput = document.getElementById('new-reward-name');
+      const imgInput = document.getElementById('new-reward-img');
+      const name = nameInput.value.trim();
+      const imageUrl = imgInput.value.trim();
+      if (!name) return;
+
+      state.rewards.unshift({
+        id: `rew_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        name,
+        imageUrl
+      });
+
+      nameInput.value = '';
+      imgInput.value = '';
+      AudioFX.click();
+      saveState();
+      renderAll();
+    }
+
+    function deleteReward(id) {
+      AudioFX.click();
+      state.rewards = state.rewards.filter((r) => r.id !== id);
+      saveState();
+      renderAll();
+    }
+
+    function spinMysteryReward() {
+      const status = isRewardUnlocked();
+      if (!status.unlocked || state.tokens < 3 || state.rewards.length === 0) return;
+
+      state.tokens -= 3;
+      const picked = state.rewards[Math.floor(Math.random() * state.rewards.length)];
+      saveState();
+      AudioFX.reward();
+      BurstFX.trigger('MYSTERY REWARD', picked.name.toUpperCase(), '3 Focus Tokens redeemed', '#f59e0b');
+      renderAll();
+
+      openModal(`
+        <div class="card-reveal text-center space-y-3">
+          <div class="inline-block px-3 py-1 rounded-full text-[11px] font-extrabold bg-amber-500/20 text-amber-300 border border-amber-400/40">
+            REWARD UNLOCKED
+          </div>
+          <h3 class="font-display font-bold text-xl">${escapeHtml(picked.name)}</h3>
+          ${picked.imageUrl
+            ? `<img src="${escapeAttr(picked.imageUrl)}" alt="${escapeAttr(picked.name)}" onerror="this.style.display='none'" class="w-full h-40 object-cover rounded-2xl border border-slate-700/60" />`
+            : `<div class="w-20 h-20 mx-auto rounded-2xl bg-amber-500/15 flex items-center justify-center"><i data-lucide="gift" class="w-9 h-9 text-amber-400"></i></div>`
+          }
+          <p class="text-xs text-slate-400">Enjoy your reward—ready for your next session whenever you are.</p>
+          <button type="button" onclick="closeModal()" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold transition">
+            Done
+          </button>
+        </div>
+      `);
+    }
+
+    // ==================== BOOST & SETTINGS MODALS ====================
+    function openBoostModal() {
+      AudioFX.click();
+      const line = BOOST_LINES[Math.floor(Math.random() * BOOST_LINES.length)];
+      openModal(`
+        <div class="space-y-3.5 text-center">
+          <div class="w-11 h-11 mx-auto rounded-2xl bg-indigo-500/20 flex items-center justify-center text-indigo-400">
+            <i data-lucide="zap" class="w-5 h-5"></i>
+          </div>
+          <h3 class="font-display font-bold text-lg">Quick Boost</h3>
+          <p class="text-sm font-semibold text-slate-200 leading-relaxed">${escapeHtml(line)}</p>
+          <div class="flex gap-2 pt-1">
+            <button type="button" onclick="openBoostModal()" class="flex-1 py-2.5 rounded-xl surface-sub text-xs font-bold hover:border-indigo-400/50 transition">
+              Next Line
+            </button>
+            <button type="button" onclick="closeModal()" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold transition">
+              Let's Go
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function openSettingsModal() {
+      AudioFX.click();
+      openModal(`
+        <div class="space-y-4">
+          <h3 class="font-display font-bold text-lg">Settings</h3>
+
+          <!-- Dark Theme Toggle Row with clean spacing -->
+          <div class="surface-sub rounded-2xl px-3.5 py-3 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+              <i data-lucide="moon" class="w-4 h-4 text-indigo-400 shrink-0"></i>
+              <span class="text-xs font-bold truncate">Dark Theme</span>
+            </div>
+            <button type="button" onclick="toggleThemeSetting()" aria-label="Toggle dark theme" class="w-11 h-6 rounded-full p-0.5 transition shrink-0 ${state.darkTheme ? 'bg-indigo-600' : 'bg-slate-600'}">
+              <div class="w-5 h-5 rounded-full bg-white transition-transform ${state.darkTheme ? 'translate-x-5' : 'translate-x-0'}"></div>
+            </button>
+          </div>
+
+          <!-- Sound Effects Toggle Row with clean spacing -->
+          <div class="surface-sub rounded-2xl px-3.5 py-3 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3 min-w-0">
+              <i data-lucide="volume-2" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+              <span class="text-xs font-bold truncate">Sound Effects</span>
+            </div>
+            <button type="button" onclick="toggleSoundSetting()" aria-label="Toggle sound effects" class="w-11 h-6 rounded-full p-0.5 transition shrink-0 ${state.soundEnabled ? 'bg-emerald-500' : 'bg-slate-600'}">
+              <div class="w-5 h-5 rounded-full bg-white transition-transform ${state.soundEnabled ? 'translate-x-5' : 'translate-x-0'}"></div>
+            </button>
+          </div>
+
+          <!-- Sample Data & Reset -->
+          <div class="grid grid-cols-2 gap-2.5 pt-1">
+            <button type="button" onclick="loadSampleData()" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 active:scale-95 text-white text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="database" class="w-3.5 h-3.5"></i>
+              <span>Load Sample</span>
+            </button>
+            <button type="button" onclick="resetAllData()" class="py-2.5 px-3 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/30 active:scale-95 text-rose-300 text-xs font-extrabold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+              <span>Reset Data</span>
+            </button>
+          </div>
+        </div>
+      `);
+    }
+
+    function toggleThemeSetting() {
+      state.darkTheme = !state.darkTheme;
+      saveState();
+      applyTheme();
+      AudioFX.click();
+      openSettingsModal();
+    }
+
+    function toggleSoundSetting() {
+      state.soundEnabled = !state.soundEnabled;
+      saveState();
+      if (state.soundEnabled) AudioFX.click();
+      openSettingsModal();
+    }
+
+    function loadSampleData() {
+      stopTimerLoop();
+      const fresh = createDefaultState();
+      const today = getTodayKey(0);
+
+      fresh.darkTheme = state.darkTheme;
+      fresh.soundEnabled = state.soundEnabled;
+      fresh.tokens = 6;
+      fresh.focusMinutesPool = 15;
+      fresh.streak = 4;
+      fresh.lastActiveDate = today;
+
+      fresh.targetsByDate = {
+        [getTodayKey(-4)]: { study: 120, research: 60 },
+        [getTodayKey(-3)]: { study: 120, research: 90 },
+        [getTodayKey(-2)]: { study: 90, research: 90 },
+        [getTodayKey(-1)]: { study: 150, research: 90 },
+        [today]: { study: 120, research: 90 }
+      };
+
+      fresh.logs = [
+        { id: 's1', date: today, category: 'study', minutes: 60, taskId: 't1', createdAt: Date.now() - 3600000 * 3 },
+        { id: 's2', date: today, category: 'research', minutes: 45, taskId: 't2', createdAt: Date.now() - 3600000 * 2 },
+        { id: 's3', date: today, category: 'work', minutes: 30, taskId: '', createdAt: Date.now() - 3600000 },
+        { id: 's4', date: getTodayKey(-1), category: 'study', minutes: 120, taskId: 't1', createdAt: Date.now() - 86400000 },
+        { id: 's5', date: getTodayKey(-1), category: 'research', minutes: 75, taskId: 't2', createdAt: Date.now() - 86400000 },
+        { id: 's6', date: getTodayKey(-2), category: 'study', minutes: 90, taskId: 't1', createdAt: Date.now() - 86400000 * 2 },
+        { id: 's7', date: getTodayKey(-3), category: 'research', minutes: 105, taskId: 't2', createdAt: Date.now() - 86400000 * 3 }
+      ];
+      fresh.lastLogId = 's3';
+
+      state = fresh;
+      saveState();
+      AudioFX.complete();
+      closeModal();
+      renderAll();
+    }
+
+    function resetAllData() {
+      stopTimerLoop();
+      const keepTheme = state.darkTheme;
+      const keepSound = state.soundEnabled;
+      state = createDefaultState();
+      state.darkTheme = keepTheme;
+      state.soundEnabled = keepSound;
+      saveState();
+      AudioFX.click();
+      closeModal();
+      renderAll();
+    }
+
+    function openModal(html) {
+      document.getElementById('center-modal-content').innerHTML = html;
+      document.getElementById('center-modal').classList.remove('hidden');
+      refreshIcons();
+    }
+
+    function closeModal() {
+      document.getElementById('center-modal').classList.add('hidden');
+    }
+
+    function handleModalBackdropClick(e) {
+      if (e.target.id === 'center-modal') {
+        closeModal();
+      }
+    }
+
+    // ==================== HUD & HELPERS ====================
+    function renderHud() {
+      document.getElementById('hud-tokens').textContent = state.tokens;
+      const tokenPct = Math.min(100, Math.round((state.focusMinutesPool / 30) * 100));
+      document.getElementById('hud-token-progress').style.width = `${tokenPct}%`;
+      document.getElementById('hud-streak').textContent = `${state.streak || 0}d`;
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replaceAll('&', '&amp;')
+        .replaceAll('<', '&lt;')
+        .replaceAll('>', '&gt;')
+        .replaceAll('"', '&quot;')
+        .replaceAll("'", '&#39;');
+    }
+
+    function escapeAttr(str) {
+      return String(str).replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+    }
+
+    function refreshIcons() {
+      if (window.lucide && typeof window.lucide.createIcons === 'function') {
+        window.lucide.createIcons();
+      }
+    }
+
+    function renderAll() {
+      applyTheme();
+      renderHud();
+      renderFocusControls();
+      renderTargetsProgress();
+      renderPlanTab();
+      renderStats();
+      renderRewardsTab();
+      refreshIcons();
+    }
+
+    // Initialize on load
+    document.addEventListener('DOMContentLoaded', () => {
+      switchTab(state.activeTab || 'focus');
+      if (state.timer.running) {
+        ensureTimerLoop();
+      }
+    });
+  </script>
+</body>
+</html>
