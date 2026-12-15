@@ -1,11 +1,16 @@
-const CACHE_NAME = 'focusquest-v1';
+const CACHE_NAME = 'focusquest-v2';
+const BASE_URL = new URL('./', self.registration.scope);
+const INDEX_URL = new URL('index.html', BASE_URL).href;
 const ASSETS_TO_CACHE = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon.svg',
-  '/icon-maskable.svg'
-];
+  '',
+  'index.html',
+  'manifest.json',
+  'icon.svg',
+  'icon-maskable.svg',
+  'icon-192.png',
+  'icon-512.png',
+  'icon-maskable-512.png'
+].map((asset) => new URL(asset, BASE_URL).href);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -38,10 +43,10 @@ self.addEventListener('fetch', (event) => {
       fetch(event.request)
         .then((response) => {
           const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', copy));
+          caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
           return response;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match(INDEX_URL))
     );
     return;
   }
