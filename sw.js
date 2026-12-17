@@ -1,4 +1,4 @@
-const CACHE_NAME = 'focusquest-v2';
+const CACHE_NAME = 'focus-v3';
 const BASE_URL = new URL('./', self.registration.scope);
 const INDEX_URL = new URL('index.html', BASE_URL).href;
 const ASSETS_TO_CACHE = [

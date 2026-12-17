@@ -1,6 +1,6 @@
 {
-  "name": "FocusQuest",
-  "short_name": "FocusQuest",
+  "name": "Focus",
+  "short_name": "Focus",
   "description": "Study, research, and work interval tracker with daily targets and rewards.",
   "start_url": "./",
   "scope": "./",

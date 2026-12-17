@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
 <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
-  <title>FocusQuest</title>
+  <title>Focus</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -524,7 +524,8 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'focusquest_clean_v1';
+    const STORAGE_KEY = 'focus_clean_v1';
+    const LEGACY_STORAGE_KEY = 'focusquest_clean_v1';
 
     const BOOST_LINES = [
       'One clean block right now beats waiting for the mood to strike.',
@@ -598,7 +599,13 @@
 
     function loadState() {
       try {
-        const raw = localStorage.getItem(STORAGE_KEY);
+        let raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) {
+          raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+          if (raw) {
+            localStorage.setItem(STORAGE_KEY, raw);
+          }
+        }
         if (!raw) return createDefaultState();
         const parsed = JSON.parse(raw);
         const base = createDefaultState();
