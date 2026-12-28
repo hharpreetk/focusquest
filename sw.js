@@ -1,9 +1,10 @@
-const CACHE_NAME = 'focus-v4';
+const CACHE_NAME = 'focus-v13';
 const BASE_URL = new URL('./', self.registration.scope);
 const INDEX_URL = new URL('index.html', BASE_URL).href;
 const ASSETS_TO_CACHE = [
   '',
   'index.html',
+  'app.js?v=13',
   'manifest.json',
   'icon.svg',
   'icon-maskable.svg',
@@ -38,15 +39,25 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (event.request.mode === 'navigate') {
+  const isCodeOrDoc =
+    event.request.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('.js') ||
+    url.pathname.endsWith('.json') ||
+    url.pathname === '/';
+
+  if (isCodeOrDoc) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
-          const copy = response.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(INDEX_URL, copy));
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            const key = event.request.mode === 'navigate' ? INDEX_URL : event.request;
+            caches.open(CACHE_NAME).then((cache) => cache.put(key, copy));
+          }
           return response;
         })
-        .catch(() => caches.match(INDEX_URL))
+        .catch(() => caches.match(event.request.mode === 'navigate' ? INDEX_URL : event.request))
     );
     return;
   }
