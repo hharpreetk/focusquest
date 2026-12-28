@@ -48,5 +48,5 @@ app.use((req, res) => {
 });
 
 app.listen(PORT, HOST, () => {
-  console.log(`Focus XP running at http://${HOST}:${PORT}`);
+  console.log(`Cadence running at http://${HOST}:${PORT}`);
 });

@@ -1,9 +1,9 @@
 {
-  "name": "focus-xp",
+  "name": "cadence",
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Study, research, and work interval tracker with daily targets and rewards.",
+  "description": "Calm daily agenda, custom categories, break buckets, and 24-hour time logging.",
   "scripts": {
     "dev": "node server.js",
     "start": "node server.js",

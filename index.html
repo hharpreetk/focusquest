@@ -8,16 +8,17 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" sizes="192x192" href="./icon-192.png" />
-  <title>Focus XP</title>
-  <meta name="description" content="Focused daily agenda, custom categories, break buckets, and progress analytics." />
-  <meta property="og:title" content="Focus XP" />
-  <meta property="og:description" content="Focused daily agenda, custom categories, break buckets, and progress analytics." />
+  <title>Cadence</title>
+  <meta name="description" content="Calm daily agenda, custom categories, break buckets, and 24-hour time logging." />
+  <meta property="og:title" content="Cadence" />
+  <meta property="og:description" content="Calm daily agenda, custom categories, break buckets, and 24-hour time logging." />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://unpkg.com/lucide@latest"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -25,7 +26,7 @@
         extend: {
           fontFamily: {
             sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
-            display: ['Plus Jakarta Sans', 'system-ui', 'sans-serif'],
+            display: ['Barlow Semi Condensed', 'system-ui', 'sans-serif'],
             mono: ['JetBrains Mono', 'ui-monospace', 'monospace']
           }
         }
@@ -87,6 +88,13 @@
       background-attachment: fixed;
     }
 
+    .page-title {
+      font-family: 'Barlow Semi Condensed', system-ui, sans-serif;
+      font-weight: 500;
+      letter-spacing: 0.01em;
+      line-height: 1.05;
+    }
+
     .app-surface {
       background-color: var(--bg-surface);
       border: 1px solid var(--border-hairline);
@@ -118,11 +126,69 @@
     select.clean-select {
       appearance: none;
       -webkit-appearance: none;
-      padding-right: 2.1rem !important;
+      background-color: var(--bg-subtle);
+      color: var(--text-primary);
+      border: 1px solid var(--border-hairline);
+      padding-right: 2.2rem !important;
       background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E");
       background-repeat: no-repeat;
-      background-position: right 0.65rem center;
+      background-position: right 0.7rem center;
       background-size: 0.9rem;
+      cursor: pointer;
+    }
+    select.clean-select option {
+      background-color: var(--bg-surface);
+      color: var(--text-primary);
+    }
+
+    /* Theme-consistent checkboxes (no white boxes in dark mode) */
+    .app-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      background-color: var(--bg-subtle);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 5px;
+      cursor: pointer;
+      display: inline-grid;
+      place-content: center;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .app-checkbox:hover {
+      border-color: var(--accent);
+    }
+    .app-checkbox:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+    .app-checkbox:checked {
+      background-color: var(--accent);
+      border-color: var(--accent);
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='3.5 8.5 6.5 11.5 12.5 4.5'/%3E%3C/svg%3E");
+      background-repeat: no-repeat;
+      background-position: center;
+      background-size: 76%;
+    }
+
+    /* Custom themed dropdown menu (replaces OS radio popups) */
+    .custom-dd-menu {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      box-shadow: 0 18px 42px -12px rgba(0, 0, 0, 0.45);
+    }
+    html:not(.dark) .custom-dd-menu {
+      box-shadow: 0 14px 32px -10px rgba(15, 23, 42, 0.16);
+    }
+
+    /* Clean, elevated feedback toast (no left stripe, no gradient) */
+    .toast-card {
+      background-color: #ffffff;
+      border: 1px solid rgba(15, 23, 42, 0.14);
+      box-shadow: 0 18px 40px -12px rgba(15, 23, 42, 0.22), 0 4px 12px -4px rgba(15, 23, 42, 0.08);
+    }
+    html.dark .toast-card {
+      background-color: #1c253b;
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      box-shadow: 0 20px 44px -10px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
     }
 
     .text-primary { color: var(--text-primary); }
@@ -427,13 +493,13 @@
     <!-- Desktop Sidebar -->
     <aside class="hidden lg:flex lg:flex-col lg:w-60 lg:shrink-0 lg:sticky lg:top-0 lg:h-[100dvh] border-r app-divider px-4 py-5" style="background-color: var(--bg-surface);">
       <div class="px-2 pb-6 flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-xl flex items-center justify-center text-white shrink-0" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="9" />
-            <circle cx="12" cy="12" r="3" />
+        <div class="w-8 h-8 rounded-xl bg-[#0d1323] border border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+          <svg class="w-8 h-8" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+            <path d="M 305 179 A 104 104 0 1 0 305 333" stroke="#f8fafc" stroke-width="50" stroke-linecap="round" />
+            <circle cx="374" cy="332" r="32" fill="#3b82f6" />
           </svg>
         </div>
-        <span class="text-lg font-bold tracking-tight whitespace-nowrap">Focus XP</span>
+        <span class="text-lg font-bold tracking-tight whitespace-nowrap">Cadence</span>
       </div>
 
       <nav class="flex-1 space-y-1" aria-label="Primary navigation">
@@ -469,13 +535,13 @@
       <!-- Compact Mobile Header -->
       <header class="lg:hidden sticky top-0 z-30 mobile-header px-3.5 border-b app-divider flex items-center justify-between gap-2 backdrop-blur-md" style="background-color: color-mix(in srgb, var(--bg-surface) 92%, transparent);">
         <div class="flex items-center gap-2 shrink-0">
-          <div class="w-7 h-7 rounded-lg flex items-center justify-center text-white shrink-0" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <circle cx="12" cy="12" r="3" />
+          <div class="w-7 h-7 rounded-lg bg-[#0d1323] border border-white/10 flex items-center justify-center shrink-0 overflow-hidden shadow-sm">
+            <svg class="w-7 h-7" viewBox="0 0 512 512" fill="none" aria-hidden="true">
+              <path d="M 305 179 A 104 104 0 1 0 305 333" stroke="#f8fafc" stroke-width="52" stroke-linecap="round" />
+              <circle cx="374" cy="332" r="33" fill="#3b82f6" />
             </svg>
           </div>
-          <span class="text-base font-bold tracking-tight whitespace-nowrap shrink-0">Focus XP</span>
+          <span class="text-base font-bold tracking-tight whitespace-nowrap shrink-0">Cadence</span>
         </div>
         <button type="button" onclick="openSettingsModal()" aria-label="Settings" class="min-h-[36px] min-w-[36px] rounded-lg app-subtle text-secondary hover:text-primary flex items-center justify-center shrink-0">
           <i data-lucide="settings" class="w-4 h-4"></i>
@@ -484,55 +550,66 @@
 
       <main class="flex-1 w-full max-w-6xl mx-auto px-4 lg:px-8 pt-4 pb-28 lg:py-7">
 
+        <!-- Demo Mode Exit Banner (visible only while previewing Demo Mode) -->
+        <div id="demo-mode-banner" class="hidden mb-4 rounded-xl border border-sky-500/40 bg-sky-500/10 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 text-xs sm:text-sm">
+          <div class="flex items-center gap-2 min-w-0">
+            <i data-lucide="flask-conical" class="w-4 h-4 text-sky-500 shrink-0"></i>
+            <span class="font-semibold text-primary truncate">Demo Mode</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <button type="button" onclick="openEndOfWeekAlertModal(true)" class="min-h-[32px] px-2.5 rounded-lg app-subtle text-amber-500 text-xs font-bold whitespace-nowrap">Preview Alert</button>
+            <button type="button" onclick="exitDemoMode()" class="min-h-[32px] px-3 rounded-lg bg-sky-500 hover:bg-sky-400 text-white text-xs font-bold whitespace-nowrap">Exit Demo</button>
+          </div>
+        </div>
+
         <!-- ==================== TAB 1: MY DAY ==================== -->
         <section id="tab-day" class="space-y-5 anim-in">
-          <div class="flex items-center justify-between gap-3">
-            <div class="flex items-baseline gap-3 min-w-0">
-              <h1 class="text-2xl lg:text-3xl font-bold tracking-tight whitespace-nowrap">My Day</h1>
-              <span id="day-date-label" class="text-xs font-mono text-muted truncate"></span>
-            </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button type="button" onclick="openLimitsModal()" class="min-h-[38px] px-3 rounded-xl app-subtle text-secondary hover:text-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
-                <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
-                <span>Limits</span>
-              </button>
-              <button type="button" id="btn-flush-done" onclick="flushCompleted()" class="hidden min-h-[38px] px-3 rounded-xl app-subtle text-secondary hover:text-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
-                <i data-lucide="archive" class="w-3.5 h-3.5"></i>
-                <span id="flush-count-label">Flush</span>
-              </button>
-            </div>
+          <div class="flex items-center justify-between gap-3 px-1">
+            <h1 class="page-title text-[22px] text-secondary whitespace-nowrap">My Day</h1>
+            <button type="button" onclick="openLimitsModal()" class="min-h-[38px] px-3 rounded-xl app-subtle text-secondary hover:text-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i>
+              <span>Limits</span>
+            </button>
           </div>
 
-          <!-- Daily Momentum Strip -->
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-3 text-xs">
-              <div class="flex items-center gap-2 min-w-0 text-secondary">
-                <span class="font-mono font-bold tabular-nums text-primary" id="day-momentum-tasks">0/0 done</span>
-                <span aria-hidden="true" class="text-muted">·</span>
-                <span class="font-mono tabular-nums" id="day-momentum-focus">0m focus</span>
+          <!-- Daily Progress Strip (Tasks & Daily Focus Goal separated clearly) -->
+          <div class="app-surface rounded-2xl p-3.5 sm:p-4 space-y-3">
+            <div class="space-y-1.5">
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-semibold text-secondary">Tasks</span>
+                  <span class="font-mono font-bold tabular-nums text-primary" id="day-momentum-tasks">0/0 done</span>
+                  <span class="font-mono tabular-nums text-muted hidden sm:inline" id="day-momentum-est"></span>
+                </div>
+                <span class="font-mono font-semibold tabular-nums text-emerald-500 shrink-0" id="day-momentum-pct">0%</span>
               </div>
-              <span class="font-mono font-semibold tabular-nums text-accent shrink-0" id="day-momentum-pct">0%</span>
+              <div class="w-full h-1.5 rounded-full app-subtle overflow-hidden">
+                <div id="day-momentum-bar" class="h-full rounded-full transition-all duration-500 ease-out" style="width:0%; background: linear-gradient(90deg, #10b981, #0ea5e9);"></div>
+              </div>
             </div>
-            <div class="w-full h-1.5 rounded-full app-subtle overflow-hidden">
-              <div id="day-momentum-bar" class="h-full rounded-full transition-all duration-500 ease-out" style="width:0%; background: linear-gradient(90deg, var(--accent), #10b981);"></div>
+            <div class="space-y-1.5 pt-2 border-t app-divider">
+              <div class="flex items-center justify-between gap-3 text-xs">
+                <div class="flex items-center gap-2 min-w-0">
+                  <span class="font-semibold text-secondary">Focus</span>
+                  <span class="font-mono font-bold tabular-nums text-primary" id="day-momentum-focus">0m / 4h</span>
+                  <button type="button" id="day-focus-goal-btn" onclick="openDailyGoalModal()" class="text-[11px] font-semibold text-accent hover:underline whitespace-nowrap shrink-0">Edit goal</button>
+                </div>
+                <span class="font-mono font-semibold tabular-nums text-accent shrink-0" id="day-focus-pct">0%</span>
+              </div>
+              <div class="w-full h-1.5 rounded-full app-subtle overflow-hidden">
+                <div id="day-focus-bar" class="h-full rounded-full transition-all duration-500 ease-out" style="width:0%; background: linear-gradient(90deg, var(--accent), var(--accent-2));"></div>
+              </div>
             </div>
           </div>
 
-          <!-- Inline limit alert (only visible when approaching/exceeded) -->
-          <div id="day-limit-banner" class="hidden rounded-xl border border-amber-500/35 bg-amber-500/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs sm:text-sm">
-            <div class="flex items-center gap-2 min-w-0">
-              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500 shrink-0"></i>
-              <span id="day-limit-banner-text" class="truncate text-primary font-medium"></span>
-            </div>
-            <button type="button" onclick="openLimitsModal()" class="text-xs font-bold text-amber-500 hover:underline whitespace-nowrap shrink-0">View</button>
-          </div>
+          <!-- Separate dismissible alert cards for exceeded max limits (shown individually) -->
+          <div id="day-limit-banners" class="hidden space-y-2"></div>
 
           <!-- 1. COMPACT LOG TIME CARD (Timer toggled on demand!) -->
           <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <h2 class="text-base font-bold whitespace-nowrap">Log Time</h2>
-                <button type="button" id="btn-undo-log" onclick="undoLastLog()" class="hidden text-xs font-semibold text-rose-500 hover:underline whitespace-nowrap">Undo</button>
               </div>
               <button type="button" id="btn-toggle-timer" onclick="toggleTimerPanel()" class="min-h-[36px] px-3 rounded-xl app-subtle text-xs font-semibold text-secondary hover:text-primary flex items-center gap-1.5 whitespace-nowrap transition-colors">
                 <i data-lucide="timer" class="w-3.5 h-3.5"></i>
@@ -541,14 +618,16 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" onclick="openLogTimeModal(30)" class="min-h-[42px] px-4 rounded-xl text-sm font-bold text-white flex items-center gap-2 transition-opacity hover:opacity-90 active:scale-[0.98] whitespace-nowrap" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
+              <button type="button" onclick="openLogTimeModal(30)" class="min-h-[42px] px-4 rounded-xl text-sm font-medium text-white flex items-center gap-2 transition-opacity hover:opacity-90 active:scale-[0.98] whitespace-nowrap" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
                 <i data-lucide="plus" class="w-4 h-4"></i>
                 <span>Log Time</span>
               </button>
               <button type="button" onclick="openLogTimeModal(15)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+15m</button>
+              <button type="button" onclick="openLogTimeModal(25)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+25m</button>
               <button type="button" onclick="openLogTimeModal(30)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+30m</button>
               <button type="button" onclick="openLogTimeModal(45)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+45m</button>
               <button type="button" onclick="openLogTimeModal(60)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+1h</button>
+              <button type="button" onclick="openLogTimeModal(90)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+1.5h</button>
               <button type="button" onclick="openLogTimeModal(120)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+2h</button>
             </div>
 
@@ -578,7 +657,7 @@
                   <div id="timer-linked-task" class="text-xs text-muted truncate max-w-[230px] mt-1.5 min-h-[16px]"></div>
 
                   <div class="flex items-center gap-2 mt-3 w-full max-w-[230px]">
-                    <button type="button" id="btn-timer-main" onclick="toggleTimer()" class="flex-1 min-h-[44px] px-4 rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition-opacity hover:opacity-90 active:scale-[0.98]" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
+                    <button type="button" id="btn-timer-main" onclick="toggleTimer()" class="flex-1 min-h-[44px] px-4 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-2 transition-opacity hover:opacity-90 active:scale-[0.98]" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
                       <i data-lucide="play" class="w-4 h-4"></i>
                       <span>Start</span>
                     </button>
@@ -613,20 +692,37 @@
           <!-- 2. Main Day Grid: Agenda (left) | Buckets & Log (right) -->
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
 
-            <!-- Full Agenda (ALL tasks together: pending + done + overdue) -->
-            <div class="lg:col-span-7 app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
-              <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
-                <div class="flex items-baseline gap-2.5 min-w-0">
-                  <h2 class="text-base font-bold whitespace-nowrap">Agenda</h2>
-                  <span id="agenda-summary" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0/0</span>
+            <!-- Left Column: From Yesterday (if any) + Today's Agenda -->
+            <div class="lg:col-span-7 space-y-5 min-w-0">
+              <div id="yesterday-card" class="hidden app-surface rounded-2xl p-4 sm:p-5 space-y-3 border border-amber-500/30">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
+                  <div class="flex items-baseline gap-2 min-w-0">
+                    <h2 class="text-sm font-bold text-amber-500 whitespace-nowrap">From Yesterday</h2>
+                    <span id="yesterday-count" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0</span>
+                  </div>
+                  <button type="button" onclick="moveAllOverdueToToday()" class="min-h-[32px] px-2.5 rounded-lg app-subtle text-xs font-semibold text-accent hover:opacity-90 flex items-center gap-1 whitespace-nowrap shrink-0">
+                    <i data-lucide="arrow-down-to-line" class="w-3.5 h-3.5"></i>
+                    <span>Move All</span>
+                  </button>
                 </div>
-                <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-xs font-semibold shrink-0">
-                  <button type="button" id="agenda-f-all" onclick="setAgendaFilter('all')" class="px-2.5 py-1 rounded-md whitespace-nowrap">All</button>
-                  <button type="button" id="agenda-f-pending" onclick="setAgendaFilter('pending')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Open</button>
-                  <button type="button" id="agenda-f-done" onclick="setAgendaFilter('done')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Done</button>
-                </div>
+                <div id="yesterday-list" class="divide-y app-divider"></div>
               </div>
-              <div id="agenda-list" class="divide-y app-divider"></div>
+
+              <!-- Full Agenda (Today's tasks) -->
+              <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
+                  <div class="flex items-baseline gap-2.5 min-w-0">
+                    <h2 class="text-base font-bold whitespace-nowrap">Agenda</h2>
+                    <span id="agenda-summary" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0/0</span>
+                  </div>
+                  <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-xs font-semibold shrink-0">
+                    <button type="button" id="agenda-f-all" onclick="setAgendaFilter('all')" class="px-2.5 py-1 rounded-md whitespace-nowrap">All</button>
+                    <button type="button" id="agenda-f-pending" onclick="setAgendaFilter('pending')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Open</button>
+                    <button type="button" id="agenda-f-done" onclick="setAgendaFilter('done')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Done</button>
+                  </div>
+                </div>
+                <div id="agenda-list" class="divide-y app-divider"></div>
+              </div>
             </div>
 
             <!-- Right Column: Upcoming Break Buckets + Today's Log -->
@@ -644,13 +740,17 @@
                 <div id="buckets-list" class="space-y-3"></div>
               </div>
 
-              <!-- Today's Activity Log -->
-              <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-2.5">
+              <!-- Today's Activity Log + 24h Day Timeline -->
+              <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3">
                 <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
                   <h2 class="text-base font-bold whitespace-nowrap">Log</h2>
-                  <span id="log-total-label" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0m</span>
+                  <span id="log-total-label" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0m / 24h</span>
                 </div>
-                <div id="today-log-list" class="divide-y app-divider max-h-64 overflow-y-auto"></div>
+                <div class="space-y-1.5">
+                  <div id="day-timeline-bar" class="w-full h-3 rounded-full overflow-hidden flex app-subtle" role="img" aria-label="24-hour day timeline"></div>
+                  <div id="day-timeline-readout" class="text-[11px] font-mono tabular-nums text-muted min-h-[15px] truncate"></div>
+                </div>
+                <div id="today-log-list" class="max-h-72 overflow-y-auto"></div>
               </div>
             </div>
           </div>
@@ -658,8 +758,8 @@
 
         <!-- ==================== TAB 2: PLAN ==================== -->
         <section id="tab-plan" class="hidden space-y-5 anim-in">
-          <div class="flex items-center justify-between gap-3">
-            <h1 class="text-2xl lg:text-3xl font-bold tracking-tight whitespace-nowrap">Plan</h1>
+          <div class="flex items-center justify-between gap-3 px-1">
+            <h1 class="page-title text-[22px] text-secondary whitespace-nowrap">Plan</h1>
             <button type="button" onclick="openCategoriesModal()" class="min-h-[38px] px-3 rounded-xl app-subtle text-secondary hover:text-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
               <i data-lucide="palette" class="w-3.5 h-3.5"></i>
               <span>Categories</span>
@@ -669,11 +769,17 @@
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             <div class="lg:col-span-7 space-y-5 min-w-0">
 
-              <!-- Date Scroller -->
+              <!-- Date Scroller + Rest Day Toggle (controls always on second line) -->
               <div class="app-surface rounded-2xl p-4 space-y-3">
-                <div class="flex items-center justify-between gap-2">
-                  <span id="plan-date-heading" class="text-sm font-bold whitespace-nowrap">Today</span>
-                  <input id="plan-date-input" type="date" onchange="setPlanDate(this.value)" class="app-input min-h-[36px] px-2.5 rounded-lg text-xs font-mono font-semibold" />
+                <div class="flex flex-col gap-2">
+                  <span id="plan-date-heading" class="text-sm font-semibold text-primary whitespace-nowrap">Today</span>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="plan-rest-toggle" onclick="toggleRestDay()" class="min-h-[36px] px-3 rounded-lg app-subtle text-xs font-semibold text-secondary hover:text-primary flex items-center gap-1.5 whitespace-nowrap transition-colors">
+                      <i data-lucide="coffee" class="w-3.5 h-3.5"></i>
+                      <span id="plan-rest-label">Rest Day</span>
+                    </button>
+                    <input id="plan-date-input" type="date" onchange="setPlanDate(this.value)" class="app-input min-h-[36px] px-2.5 rounded-lg text-xs font-mono font-semibold" />
+                  </div>
                 </div>
                 <div id="plan-date-scroller" class="flex items-center gap-1.5 overflow-x-auto pb-0.5"></div>
               </div>
@@ -682,46 +788,55 @@
               <form onsubmit="handleAddTask(event)" class="app-surface rounded-2xl p-4 sm:p-5 space-y-4">
                 <input id="plan-title" type="text" required maxlength="80" placeholder="Task name" class="app-input w-full min-h-[46px] px-4 rounded-xl text-sm font-medium" />
 
-                <!-- Category input with last-6-used autocomplete -->
-                <div class="space-y-2">
-                  <div class="flex items-center gap-2">
-                    <input id="plan-cat-input" type="text" list="category-datalist" maxlength="24" placeholder="Category (type or pick)" autocomplete="off" oninput="updatePlanNewCatHint()" class="app-input flex-1 min-h-[40px] px-3.5 rounded-xl text-xs font-semibold" />
-                    <datalist id="category-datalist"></datalist>
-                    <select id="plan-bucket-select" aria-label="Focus bucket" class="clean-select app-input min-h-[40px] px-3 rounded-xl text-xs font-semibold max-w-[160px]">
-                      <option value="">No bucket</option>
-                    </select>
-                  </div>
-                  <div id="plan-new-cat-row" class="hidden flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg app-subtle text-xs">
-                    <span class="text-secondary truncate">New category type:</span>
-                    <div class="flex items-center gap-1 shrink-0">
-                      <button type="button" id="plan-new-type-focus" onclick="setPlanNewCatType('focus')" class="px-2.5 py-1 rounded-md font-semibold seg-active">Focus</button>
-                      <button type="button" id="plan-new-type-balance" onclick="setPlanNewCatType('balance')" class="px-2.5 py-1 rounded-md font-semibold seg-idle">Balance</button>
-                    </div>
-                  </div>
+                <!-- All Category Tags + Inline New Category Creator -->
+                <div class="space-y-2.5 min-w-0">
                   <div id="plan-cat-suggestions" class="flex flex-wrap items-center gap-1.5"></div>
+                  <div id="plan-new-cat-row" class="hidden flex flex-wrap items-center gap-2 p-2.5 rounded-xl app-subtle">
+                    <input id="plan-new-cat-name" type="text" maxlength="24" placeholder="New category name" onkeydown="if(event.key==='Enter'){event.preventDefault();createPlanInlineCategory();}" class="app-input flex-1 min-w-[140px] min-h-[34px] px-3 rounded-lg text-xs font-semibold" />
+                    <div class="flex items-center gap-1 shrink-0">
+                      <button type="button" id="plan-new-type-focus" onclick="setPlanNewCatType('focus')" class="px-2.5 py-1 rounded-md text-xs font-semibold seg-active">Focus</button>
+                      <button type="button" id="plan-new-type-balance" onclick="setPlanNewCatType('balance')" class="px-2.5 py-1 rounded-md text-xs font-semibold seg-idle">Balance</button>
+                    </div>
+                    <button type="button" onclick="createPlanInlineCategory()" class="min-h-[34px] px-3 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Add</button>
+                  </div>
+                  <!-- Custom themed Bucket selector (replaces native OS radio popup) -->
+                  <div id="plan-bucket-wrap" class="relative w-full min-w-0">
+                    <button type="button" id="plan-bucket-btn" onclick="togglePlanBucketMenu(event)" aria-haspopup="listbox" aria-expanded="false" class="app-input w-full min-w-0 min-h-[40px] px-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 text-left">
+                      <span id="plan-bucket-label" class="truncate text-secondary">No bucket</span>
+                      <i data-lucide="chevron-down" class="w-4 h-4 text-muted shrink-0"></i>
+                    </button>
+                    <div id="plan-bucket-menu" role="listbox" class="hidden custom-dd-menu absolute left-0 right-0 top-full mt-1.5 z-40 rounded-xl p-1.5 max-h-52 overflow-y-auto space-y-0.5"></div>
+                  </div>
                 </div>
 
                 <!-- Estimated Time Presets + Custom -->
-                <div class="flex flex-wrap items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 pl-1">
                   <span class="text-xs font-medium text-muted">Est:</span>
                   <button type="button" onclick="setPlanEst(15)" class="plan-est-btn min-h-[34px] px-2.5 rounded-lg app-subtle text-xs font-mono font-semibold text-secondary">15m</button>
                   <button type="button" onclick="setPlanEst(25)" class="plan-est-btn min-h-[34px] px-2.5 rounded-lg app-subtle text-xs font-mono font-semibold text-secondary">25m</button>
                   <button type="button" onclick="setPlanEst(45)" class="plan-est-btn min-h-[34px] px-2.5 rounded-lg app-subtle text-xs font-mono font-semibold text-secondary">45m</button>
                   <button type="button" onclick="setPlanEst(60)" class="plan-est-btn min-h-[34px] px-2.5 rounded-lg app-subtle text-xs font-mono font-semibold text-secondary">60m</button>
                   <input id="plan-est" type="number" min="5" max="480" step="5" value="25" aria-label="Minutes" class="app-input w-20 min-h-[34px] px-2.5 rounded-lg text-xs font-mono tabular-nums text-center" />
-                  <span class="text-xs text-muted">min</span>
+                </div>
+
+                <!-- Important Star Toggle -->
+                <div class="flex items-center">
+                  <button type="button" id="plan-important-btn" onclick="togglePlanImportant()" class="min-h-[38px] px-3 rounded-xl app-subtle text-xs font-semibold text-secondary hover:text-primary flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors">
+                    <i id="plan-important-icon" data-lucide="star" class="w-3.5 h-3.5"></i>
+                    <span>Important</span>
+                  </button>
                 </div>
 
                 <!-- Inline Step Builder (NO textarea!) -->
                 <div class="space-y-2">
                   <div class="flex items-center gap-2">
-                    <input id="plan-step-draft" type="text" maxlength="60" placeholder="Add step (optional)" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftStep();}" class="app-input flex-1 min-h-[38px] px-3 rounded-lg text-xs" />
-                    <button type="button" onclick="addDraftStep()" class="min-h-[38px] px-3 rounded-lg app-subtle text-xs font-semibold text-primary whitespace-nowrap">+ Step</button>
+                    <input id="plan-step-draft" type="text" maxlength="60" placeholder="Add step (optional)" onkeydown="if(event.key==='Enter'){event.preventDefault();addDraftStep();}" class="app-input flex-1 min-h-[38px] px-3.5 rounded-xl text-xs" />
+                    <button type="button" onclick="addDraftStep()" class="min-h-[38px] px-3 rounded-xl app-subtle text-xs font-semibold text-primary whitespace-nowrap">+ Step</button>
                   </div>
                   <div id="plan-draft-steps" class="space-y-1"></div>
                 </div>
 
-                <button type="submit" class="w-full min-h-[44px] rounded-xl text-sm font-bold text-white flex items-center justify-center gap-2 transition-opacity hover:opacity-90" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
+                <button type="submit" class="w-full min-h-[44px] rounded-xl text-sm font-medium text-white flex items-center justify-center gap-2 transition-opacity hover:opacity-90" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
                   <i data-lucide="plus" class="w-4 h-4"></i>
                   <span>Add Task</span>
                 </button>
@@ -729,10 +844,11 @@
 
               <!-- Tasks for Selected Date -->
               <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3">
-                <div class="flex items-center justify-between pb-2 border-b app-divider">
+                <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
                   <h2 id="plan-list-title" class="text-base font-bold whitespace-nowrap">Tasks</h2>
-                  <span id="plan-list-count" class="text-xs font-mono tabular-nums text-muted">0</span>
+                  <span id="plan-list-count" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0</span>
                 </div>
+                <div id="plan-est-note" class="hidden text-xs text-secondary bg-amber-500/10 border border-amber-500/25 rounded-lg px-3 py-2 leading-snug"></div>
                 <div id="plan-tasks-list" class="divide-y app-divider"></div>
               </div>
 
@@ -758,8 +874,8 @@
 
         <!-- ==================== TAB 3: STATS ==================== -->
         <section id="tab-stats" class="hidden space-y-5 anim-in">
-          <div class="flex items-center justify-between gap-3">
-            <h1 class="text-2xl lg:text-3xl font-bold tracking-tight whitespace-nowrap">Stats</h1>
+          <div class="flex items-center justify-between gap-3 px-1">
+            <h1 class="page-title text-[22px] text-secondary whitespace-nowrap">Stats</h1>
             <div class="flex items-center gap-0.5 p-1 rounded-xl app-subtle text-xs font-semibold">
               <button type="button" id="gran-daily" onclick="setStatsGran('daily')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Daily</button>
               <button type="button" id="gran-weekly" onclick="setStatsGran('weekly')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Weekly</button>
@@ -786,22 +902,33 @@
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-base font-bold whitespace-nowrap">Time Logged</h2>
               <label class="flex items-center gap-1.5 text-xs font-medium text-secondary cursor-pointer whitespace-nowrap">
-                <input id="stats-all-cats" type="checkbox" onchange="toggleStatsAll(this.checked)" class="accent-indigo-600" />
-                <span>Include Balance</span>
+                <input id="stats-all-cats" type="checkbox" onchange="toggleStatsAll(this.checked)" class="app-checkbox w-4 h-4 shrink-0" />
+                <span>Balance</span>
               </label>
             </div>
-            <div id="stacked-legend" class="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs text-secondary"></div>
+            <div id="stacked-legend" class="flex flex-wrap items-center gap-1.5 text-xs text-secondary"></div>
             <div id="stacked-chart" class="w-full flex-1 min-h-[240px] flex flex-col"></div>
             <div id="stacked-readout" class="text-xs font-mono tabular-nums text-muted min-h-[16px]"></div>
           </div>
 
-          <!-- Time Split (Day Split Stats) -->
+          <!-- Time Split Rectangle Area Chart (Treemap) -->
           <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
-            <h2 class="text-base font-bold pb-2 border-b app-divider whitespace-nowrap">Time Split</h2>
-            <div id="stats-donut" class="flex flex-col sm:flex-row items-center gap-6 pt-1"></div>
+            <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
+              <h2 class="text-base font-bold whitespace-nowrap">Time Split</h2>
+              <span id="stats-split-total" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0h</span>
+            </div>
+            <div id="stats-treemap" class="w-full min-h-[210px]"></div>
+            <div id="stats-treemap-readout" class="text-xs font-mono tabular-nums text-muted min-h-[16px]"></div>
+            <div id="stats-split-summary" class="flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-2 border-t app-divider text-xs"></div>
           </div>
 
-          <!-- 28-Day Consistency Heatmap (below Time Split) -->
+          <!-- Section Divider: Ongoing charts (independent of Daily / Weekly / Monthly) -->
+          <div class="pt-3 flex items-center gap-3 px-1">
+            <span class="text-xs font-semibold uppercase tracking-wider text-muted whitespace-nowrap">Ongoing</span>
+            <span class="flex-1 h-px" style="background-color: var(--border-hairline);"></span>
+          </div>
+
+          <!-- 28-Day Consistency Heatmap -->
           <div class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
             <h2 class="text-base font-bold whitespace-nowrap">28-Day Consistency</h2>
             <div id="heatmap-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
@@ -810,6 +937,18 @@
               <span id="heatmap-readout" class="font-mono tabular-nums text-secondary min-h-[16px]">Tap a day</span>
               <div id="heatmap-legend" class="flex items-center gap-1 shrink-0"></div>
             </div>
+          </div>
+
+          <!-- Custom Watchlist Trend Line Charts (user adds/removes any category to watch closely against a daily target) -->
+          <div class="space-y-4">
+            <div class="flex items-center justify-between gap-3 px-1">
+              <h2 class="text-base font-semibold text-primary whitespace-nowrap">Tracked Trends</h2>
+              <button type="button" onclick="openTrackCategoryModal()" class="min-h-[34px] px-3 rounded-xl app-subtle text-xs font-semibold text-accent hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                <span>Track Category</span>
+              </button>
+            </div>
+            <div id="tracked-trends-list" class="space-y-4"></div>
           </div>
 
           <!-- Practical Category Breakdown & Weekly Pace -->
@@ -826,8 +965,8 @@
 
         <!-- ==================== TAB 4: BREAKS ==================== -->
         <section id="tab-rewards" class="hidden space-y-5 anim-in">
-          <div class="flex items-center justify-between gap-3">
-            <h1 class="text-2xl lg:text-3xl font-bold tracking-tight whitespace-nowrap">Breaks</h1>
+          <div class="flex items-center justify-between gap-3 px-1">
+            <h1 class="page-title text-[22px] text-secondary whitespace-nowrap">Breaks</h1>
             <div class="flex items-center gap-0.5 p-1 rounded-xl app-subtle text-xs font-semibold">
               <button type="button" id="rew-f-available" onclick="setRewardFilter('available')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Upcoming</button>
               <button type="button" id="rew-f-claimed" onclick="setRewardFilter('claimed')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Claimed</button>
@@ -854,7 +993,7 @@
                     <span class="text-xs text-muted">m</span>
                   </div>
                 </div>
-                <button type="submit" class="w-full min-h-[42px] rounded-xl text-sm font-bold text-white transition-opacity hover:opacity-90" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Add Reward</button>
+                <button type="submit" class="w-full min-h-[42px] rounded-xl text-sm font-medium text-white transition-opacity hover:opacity-90" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Add Reward</button>
               </form>
               <div id="reward-quick-presets" class="flex flex-wrap gap-1.5 pt-1 border-t app-divider"></div>
             </div>
@@ -892,11 +1031,14 @@
     <div id="dopamine-pop-body" class="flex items-center gap-3"></div>
   </button>
 
-  <!-- Undo Toast -->
-  <div id="toast" class="hidden fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 toast-anim max-w-[92vw] app-surface rounded-2xl px-4 py-3 flex items-center gap-3 shadow-xl border app-divider">
-    <span id="toast-text" class="text-xs sm:text-sm font-medium text-primary truncate"></span>
-    <button type="button" id="toast-undo" class="hidden text-xs font-bold text-accent hover:underline whitespace-nowrap shrink-0">Undo</button>
-    <button type="button" onclick="hideToast()" aria-label="Dismiss" class="text-muted hover:text-primary shrink-0">
+  <!-- Clean Elevated Feedback Toast -->
+  <div id="toast" class="hidden fixed bottom-20 lg:bottom-6 left-1/2 -translate-x-1/2 z-50 toast-anim w-[min(calc(100vw-2rem),460px)] toast-card rounded-2xl px-3.5 py-3 flex items-center gap-3">
+    <div id="toast-icon-wrap" class="w-7 h-7 rounded-lg bg-indigo-500/15 text-accent flex items-center justify-center shrink-0">
+      <i id="toast-icon" data-lucide="info" class="w-4 h-4"></i>
+    </div>
+    <span id="toast-text" class="text-xs sm:text-sm font-medium text-primary leading-snug break-words flex-1 min-w-0"></span>
+    <button type="button" id="toast-undo" class="hidden min-h-[30px] px-2.5 rounded-lg app-subtle text-xs font-semibold text-accent hover:opacity-85 whitespace-nowrap shrink-0">Undo</button>
+    <button type="button" onclick="hideToast()" aria-label="Dismiss" class="min-h-[28px] min-w-[28px] rounded-lg text-muted hover:text-primary flex items-center justify-center shrink-0">
       <i data-lucide="x" class="w-4 h-4"></i>
     </button>
   </div>
@@ -911,6 +1053,7 @@
     </div>
   </div>
 
-  <script src="./app.js?v=13"></script>
+  <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportJson(event)" />
+  <script src="./app.js?v=24"></script>
 </body>
 </html>

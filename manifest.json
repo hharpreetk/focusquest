@@ -1,13 +1,13 @@
 {
-  "name": "Focus XP",
-  "short_name": "Focus XP",
-  "description": "Study, research, and work interval tracker with daily targets and rewards.",
+  "name": "Cadence",
+  "short_name": "Cadence",
+  "description": "Calm daily agenda, custom categories, break buckets, and 24-hour time logging.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#090b10",
-  "theme_color": "#090b10",
+  "background_color": "#090c14",
+  "theme_color": "#090c14",
   "icons": [
     {
       "src": "./icon-192.png",
