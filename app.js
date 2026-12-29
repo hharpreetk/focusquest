@@ -2,6 +2,8 @@
 (() => {
   'use strict';
 
+  let state = null;
+
   const STORAGE_KEY = 'focus_xp_v3';
   const DEMO_BACKUP_KEY = 'focus_xp_real_backup_v1';
   const LEGACY_KEYS = ['focus_xp_v2', 'focus_clean_v1', 'focusquest_clean_v1'];
@@ -37,14 +39,152 @@
     'Checked off. Stay hot!'
   ];
 
-  // ==================== DATE & FORMAT HELPERS ====================
+  // ==================== DATE, TIME ZONE & FORMAT HELPERS ====================
+  const TIME_ZONE_PRESETS = [
+    { id: 'Asia/Kolkata', label: 'India (IST)' },
+    { id: 'UTC', label: 'UTC' },
+    { id: 'Europe/London', label: 'London (GMT/BST)' },
+    { id: 'Europe/Berlin', label: 'Central Europe (CET)' },
+    { id: 'Asia/Dubai', label: 'Dubai (GST)' },
+    { id: 'Asia/Karachi', label: 'Pakistan (PKT)' },
+    { id: 'Asia/Dhaka', label: 'Bangladesh (BST)' },
+    { id: 'Asia/Bangkok', label: 'Bangkok (ICT)' },
+    { id: 'Asia/Singapore', label: 'Singapore (SGT)' },
+    { id: 'Asia/Shanghai', label: 'China (CST)' },
+    { id: 'Asia/Tokyo', label: 'Tokyo (JST)' },
+    { id: 'Australia/Sydney', label: 'Sydney (AEST)' },
+    { id: 'America/New_York', label: 'US Eastern (ET)' },
+    { id: 'America/Chicago', label: 'US Central (CT)' },
+    { id: 'America/Denver', label: 'US Mountain (MT)' },
+    { id: 'America/Los_Angeles', label: 'US Pacific (PT)' }
+  ];
+
+  function getDeviceTimeZone() {
+    try {
+      return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    } catch {
+      return 'UTC';
+    }
+  }
+
+  function isValidTimeZone(tz) {
+    if (!tz || typeof tz !== 'string') return false;
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: tz });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function getActiveTimeZone() {
+    const saved = state && typeof state.timeZone === 'string' ? state.timeZone : '';
+    return saved && isValidTimeZone(saved) ? saved : getDeviceTimeZone();
+  }
+
+  const WEEKDAY_MAP = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+
+  function getNowParts(tzOverride = '') {
+    const now = new Date();
+    const tz = tzOverride && isValidTimeZone(tzOverride) ? tzOverride : getActiveTimeZone();
+    try {
+      const fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        weekday: 'short',
+        hourCycle: 'h23'
+      });
+      const parts = {};
+      fmt.formatToParts(now).forEach((p) => { parts[p.type] = p.value; });
+      const year = parseInt(parts.year, 10) || now.getFullYear();
+      const month = parseInt(parts.month, 10) || (now.getMonth() + 1);
+      const day = parseInt(parts.day, 10) || now.getDate();
+      const hour = (parseInt(parts.hour, 10) || 0) % 24;
+      const minute = parseInt(parts.minute, 10) || 0;
+      const second = parseInt(parts.second, 10) || 0;
+      const dayOfWeek = WEEKDAY_MAP[parts.weekday] !== undefined ? WEEKDAY_MAP[parts.weekday] : now.getDay();
+      const dateKey = `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      return { year, month, day, hour, minute, second, minsNow: hour * 60 + minute, dayOfWeek, dateKey, tz };
+    } catch {
+      const year = now.getFullYear();
+      const month = now.getMonth() + 1;
+      const day = now.getDate();
+      const hour = now.getHours();
+      const minute = now.getMinutes();
+      const second = now.getSeconds();
+      return {
+        year, month, day, hour, minute, second,
+        minsNow: hour * 60 + minute,
+        dayOfWeek: now.getDay(),
+        dateKey: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+        tz: 'UTC'
+      };
+    }
+  }
+
+  function formatTimeZoneOffset(tz) {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'shortOffset' }).formatToParts(new Date());
+      const raw = (parts.find((p) => p.type === 'timeZoneName') || {}).value || '';
+      return raw.replace('GMT', 'UTC') || 'UTC';
+    } catch {
+      return '';
+    }
+  }
+
+  function formatLiveClock(tz) {
+    const active = tz && isValidTimeZone(tz) ? tz : getActiveTimeZone();
+    try {
+      const dateStr = new Intl.DateTimeFormat(undefined, { timeZone: active, month: 'short', day: 'numeric' }).format(new Date());
+      const timeStr = new Intl.DateTimeFormat(undefined, { timeZone: active, hour: 'numeric', minute: '2-digit' }).format(new Date());
+      return `${dateStr} · ${timeStr}`;
+    } catch {
+      return new Date().toLocaleString();
+    }
+  }
+
+  function getTimeZoneDisplayName(tz) {
+    if (!tz) return `Auto (${formatTimeZoneOffset(getDeviceTimeZone()) || getDeviceTimeZone()})`;
+    const preset = TIME_ZONE_PRESETS.find((p) => p.id === tz);
+    if (preset) return preset.label;
+    return tz.split('/').pop().replaceAll('_', ' ');
+  }
+
+  function getAllTimeZoneOptions() {
+    const deviceTz = getDeviceTimeZone();
+    const seen = new Set();
+    const out = [];
+    out.push({ id: '', label: `Auto (Device · ${deviceTz.split('/').pop().replaceAll('_', ' ')})`, offset: formatTimeZoneOffset(deviceTz), search: `auto device ${deviceTz}`.toLowerCase() });
+    TIME_ZONE_PRESETS.forEach((p) => {
+      seen.add(p.id);
+      const off = formatTimeZoneOffset(p.id);
+      out.push({ id: p.id, label: p.label, offset: off, search: `${p.label} ${p.id} ${off}`.toLowerCase() });
+    });
+    if (typeof Intl.supportedValuesOf === 'function') {
+      try {
+        Intl.supportedValuesOf('timeZone').forEach((id) => {
+          if (seen.has(id)) return;
+          seen.add(id);
+          const nice = id.replaceAll('_', ' ');
+          out.push({ id, label: nice, offset: '', search: `${nice} ${id}`.toLowerCase() });
+        });
+      } catch { /* ignore unsupported */ }
+    }
+    return out;
+  }
+
   function toDateKey(d) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }
 
   function getTodayKey(offsetDays = 0) {
-    const d = new Date();
-    d.setHours(12, 0, 0, 0);
+    const p = getNowParts();
+    const d = new Date(p.year, p.month - 1, p.day, 12, 0, 0, 0);
     d.setDate(d.getDate() + offsetDays);
     return toDateKey(d);
   }
@@ -120,6 +260,7 @@
       soundEnabled: true,
       pomoMinutes: 25,
       dailyFocusTargetH: 4,
+      timeZone: '',
       showTimer: false,
       activeTab: 'day',
       agendaFilter: 'all',
@@ -298,6 +439,7 @@
         if (!merged.trackedTargets || typeof merged.trackedTargets !== 'object') merged.trackedTargets = {};
         if (!merged.trackedPeriods || typeof merged.trackedPeriods !== 'object') merged.trackedPeriods = {};
         if (typeof merged.statsIncludeBalance !== 'boolean') merged.statsIncludeBalance = true;
+        if (typeof merged.timeZone !== 'string' || (merged.timeZone && !isValidTimeZone(merged.timeZone))) merged.timeZone = '';
         if (typeof merged.chartCatFilter !== 'string') merged.chartCatFilter = 'all';
         if (typeof merged.isDemo !== 'boolean') merged.isDemo = false;
         // Remove legacy auto-seeded "Deep Sprint" bucket cleanly
@@ -336,7 +478,8 @@
   }
 
   // ==================== RUNTIME STATE ====================
-  let state = loadState();
+  state = loadState();
+  let lastObservedDay = getTodayKey(0);
   let timerInterval = null;
   let draftSteps = [];
   let expandedTasks = new Set();
@@ -1380,7 +1523,7 @@
   }
 
   function isEndOfWeek() {
-    const d = new Date().getDay();
+    const d = getNowParts().dayOfWeek;
     return d === 0 || d === 6; // Saturday or Sunday
   }
 
@@ -1593,8 +1736,8 @@
 
   function detectSlacking() {
     const today = getTodayKey(0);
-    const now = new Date();
-    const minsNow = now.getHours() * 60 + now.getMinutes();
+    const nowP = getNowParts();
+    const minsNow = nowP.minsNow;
     const minsLeftToday = Math.max(0, 24 * 60 - minsNow);
     const focusIds = new Set(getFocusCats().map((c) => c.id));
     const loggedMin = state.logs.filter((l) => l.date === today && focusIds.has(l.categoryId)).reduce((s, l) => s + l.minutes, 0);
@@ -1620,7 +1763,7 @@
       reasons.push({ title: `${overdue.length} overdue`, detail: overdue[0].title });
     }
 
-    const hour = now.getHours() + now.getMinutes() / 60;
+    const hour = nowP.hour + nowP.minute / 60;
     const frac = Math.max(0, Math.min(1, (hour - 8) / 14));
     const expNow = Math.round(targetMin * frac);
     if (!endOfDayRisk && targetMin > 0 && hour >= 12 && expNow >= 45 && loggedMin < expNow * 0.55 && (expNow - loggedMin) >= 30) {
@@ -3211,8 +3354,7 @@
     // Non-blocking notice if today's open estimated tasks exceed remaining time today
     const estNoteEl = document.getElementById('plan-est-note');
     if (estNoteEl) {
-      const now = new Date();
-      const minsLeftToday = Math.max(0, 1440 - (now.getHours() * 60 + now.getMinutes()));
+      const minsLeftToday = Math.max(0, 1440 - getNowParts().minsNow);
       const openEstMin = list.filter((t) => !t.completed).reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
       if (state.planDate === today && !isRestDay(today) && openEstMin > minsLeftToday && openEstMin > 0) {
         estNoteEl.textContent = `Open tasks (${fmtMin(openEstMin)}) exceed remaining ${fmtMin(minsLeftToday)} today. You can still plan freely and roll unfinished ones tomorrow.`;
@@ -3313,9 +3455,9 @@
       });
     }
 
-    const now = new Date();
+    const nowP = getNowParts();
     return Array.from({ length: 4 }, (_, i) => {
-      const md = new Date(now.getFullYear(), now.getMonth() - (3 - i), 1);
+      const md = new Date(nowP.year, (nowP.month - 1) - (3 - i), 1);
       const ym = `${md.getFullYear()}-${String(md.getMonth() + 1).padStart(2, '0')}`;
       const actual = {};
       cats.forEach((c) => { actual[c.id] = 0; });
@@ -3339,8 +3481,8 @@
     const catIdSet = new Set(cats.map((c) => c.id));
     const focusIdSet = new Set(getFocusCats().map((c) => c.id));
 
-    const now = new Date();
-    const curYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const nowP = getNowParts();
+    const curYM = `${nowP.year}-${String(nowP.month).padStart(2, '0')}`;
 
     const inScope = (dateKey) => state.statsGran === 'daily'
       ? dateKey === today
@@ -3348,7 +3490,7 @@
         ? wkSet.has(dateKey)
         : dateKey.startsWith(curYM);
 
-    const scopeDays = state.statsGran === 'daily' ? 1 : state.statsGran === 'weekly' ? 7 : Math.max(1, now.getDate());
+    const scopeDays = state.statsGran === 'daily' ? 1 : state.statsGran === 'weekly' ? 7 : Math.max(1, nowP.day);
     const scopedLogs = state.logs.filter((l) => catIdSet.has(l.categoryId) && inScope(l.date));
     const totalMin = scopedLogs.reduce((s, l) => s + l.minutes, 0);
 
@@ -3928,6 +4070,24 @@
             <span class="text-sm font-medium">Timer Length</span>
             <input type="number" min="5" max="90" step="5" value="${state.pomoMinutes || 25}" onchange="setPomoMins(this.value)" class="app-input w-20 min-h-[36px] px-2 rounded-lg text-xs font-mono text-center" />
           </div>
+          <div class="py-3 space-y-2">
+            <div class="flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <div class="text-sm font-medium">Time Zone</div>
+                <div id="settings-tz-clock" class="text-[11px] font-mono text-muted mt-0.5 whitespace-nowrap">${esc(formatLiveClock())}</div>
+              </div>
+              <div id="tz-dd-wrap" class="relative shrink-0">
+                <button type="button" id="tz-dd-btn" onclick="toggleTzMenu()" aria-haspopup="listbox" aria-expanded="false" class="app-input min-h-[36px] max-w-[168px] px-2.5 rounded-lg text-xs font-medium flex items-center gap-1.5 whitespace-nowrap">
+                  <span class="truncate">${esc(getTimeZoneDisplayName(state.timeZone || ''))}</span>
+                  <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-muted shrink-0"></i>
+                </button>
+                <div id="tz-dd-menu" role="listbox" class="hidden custom-dd-menu absolute right-0 top-full mt-1.5 z-50 w-64 rounded-xl p-1.5 space-y-1">
+                  <input id="tz-search-input" type="text" oninput="filterTzOptions(this.value)" placeholder="Search city or zone…" class="app-input w-full min-h-[34px] px-2.5 rounded-lg text-xs" />
+                  <div id="tz-dd-list" class="max-h-48 overflow-y-auto space-y-0.5"></div>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
         <div class="space-y-2 pt-1 border-t app-divider">
           <div class="text-xs font-semibold text-muted pt-1">Data Backup</div>
@@ -4010,6 +4170,79 @@
       }
     };
     reader.readAsText(file);
+  }
+
+  function renderTzMenuOptions(query = '') {
+    const listEl = document.getElementById('tz-dd-list');
+    if (!listEl) return;
+    const q = String(query || '').trim().toLowerCase();
+    const cur = state.timeZone || '';
+    const opts = getAllTimeZoneOptions().filter((o) => !q || o.search.includes(q)).slice(0, 60);
+    if (!opts.length) {
+      listEl.innerHTML = `<div class="px-2.5 py-2 text-xs text-muted text-center">No matching time zone</div>`;
+      return;
+    }
+    listEl.innerHTML = opts.map((o) => {
+      const selected = o.id === cur;
+      const off = o.offset || (o.id ? formatTimeZoneOffset(o.id) : '');
+      return `
+        <button type="button" role="option" aria-selected="${selected}" onclick="pickTimeZone('${esc(o.id)}')" class="w-full px-2.5 py-2 rounded-lg text-left text-xs flex items-center justify-between gap-2 transition-colors ${selected ? 'bg-indigo-500/15 text-accent font-semibold' : 'text-primary hover:bg-white/5'}">
+          <span class="truncate">${esc(o.label)}</span>
+          <span class="text-[10px] font-mono text-muted shrink-0">${esc(off)}</span>
+        </button>
+      `;
+    }).join('');
+  }
+
+  function toggleTzMenu() {
+    const menu = document.getElementById('tz-dd-menu');
+    const btn = document.getElementById('tz-dd-btn');
+    if (!menu) return;
+    const opening = menu.classList.contains('hidden');
+    closeCustomMenus();
+    if (opening) {
+      renderTzMenuOptions('');
+      const inp = document.getElementById('tz-search-input');
+      if (inp) inp.value = '';
+      menu.classList.remove('hidden');
+      if (btn) btn.setAttribute('aria-expanded', 'true');
+      setTimeout(() => { if (inp) inp.focus(); }, 20);
+    } else if (btn) {
+      btn.setAttribute('aria-expanded', 'false');
+    }
+  }
+
+  function filterTzOptions(query) {
+    renderTzMenuOptions(query);
+  }
+
+  function pickTimeZone(tz) {
+    const clean = tz && isValidTimeZone(tz) ? tz : '';
+    const prevToday = getTodayKey(0);
+    state.timeZone = clean;
+    const newToday = getTodayKey(0);
+    lastObservedDay = newToday;
+    if (state.planDate === prevToday) state.planDate = newToday;
+    saveState();
+    runAutoDailyFlush();
+    closeCustomMenus();
+    AudioFX.click();
+    renderAll();
+    openSettingsModal();
+    showToast(`Time zone: ${getTimeZoneDisplayName(clean)}`, '', null, 2200, 'info');
+  }
+
+  function checkDayRollover() {
+    const nowDay = getTodayKey(0);
+    if (nowDay !== lastObservedDay) {
+      const prev = lastObservedDay;
+      lastObservedDay = nowDay;
+      if (state.planDate === prev) state.planDate = nowDay;
+      runAutoDailyFlush();
+      renderAll();
+    }
+    const clockEl = document.getElementById('settings-tz-clock');
+    if (clockEl) clockEl.textContent = formatLiveClock();
   }
 
   function toggleTheme() { state.darkTheme = !state.darkTheme; saveState(); applyTheme(); openSettingsModal(); }
@@ -4190,14 +4423,19 @@
     setStatsGran, toggleStatsAll, toggleChartCat, setHeatmapFilter, setReadout, setRewardFilter,
     openTrackCategoryModal, addTrackedCategory, removeTrackedCategory, setTrackedPeriod, setTrackedTarget,
     startRecovery5m, snoozeSlacking, toggleTheme, toggleSound, setPomoMins,
+    toggleTzMenu, filterTzOptions, pickTimeZone,
     exportJsonData, triggerImportJson, handleImportJson, enterDemoMode, exitDemoMode, confirmResetAll, resetAll,
     closeModal, handleModalBackdrop, hideToast, hideDopaminePop
   });
 
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('#plan-bucket-wrap') && !e.target.closest('#edit-bucket-btn') && !e.target.closest('.custom-dd-menu')) {
+    if (!e.target.closest('#plan-bucket-wrap') && !e.target.closest('#edit-bucket-btn') && !e.target.closest('#tz-dd-wrap') && !e.target.closest('.custom-dd-menu')) {
       closeCustomMenus();
     }
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkDayRollover();
   });
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -4210,6 +4448,9 @@
       }
     }, 1800);
     setTimeout(maybeAutoSlacking, 12000);
-    setInterval(maybeAutoSlacking, 60000);
+    setInterval(() => {
+      checkDayRollover();
+      maybeAutoSlacking();
+    }, 60000);
   });
 })();

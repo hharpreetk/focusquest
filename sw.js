@@ -1,10 +1,10 @@
-const CACHE_NAME = 'cadence-v24';
+const CACHE_NAME = 'cadence-v26';
 const BASE_URL = new URL('./', self.registration.scope);
 const INDEX_URL = new URL('index.html', BASE_URL).href;
 const ASSETS_TO_CACHE = [
   '',
   'index.html',
-  'app.js?v=24',
+  'app.js?v=26',
   'manifest.json',
   'icon.svg',
   'icon-maskable.svg',
