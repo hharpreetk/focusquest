@@ -3830,13 +3830,16 @@
               <i data-lucide="chevron-down" id="elog-split-chev" class="w-3.5 h-3.5 transition-transform"></i>
             </button>
             <div id="elog-split-panel" class="hidden space-y-2.5 p-3 rounded-xl app-subtle">
-              <div class="flex items-center justify-between gap-2 text-[11px] text-muted">
+              <div class="text-[11px] text-muted">
                 <span>Move part of this log into a second entry</span>
-                <span id="elog-split-preview" class="font-mono tabular-nums text-secondary">${fmtMin(l.minutes - halfSplit)} + ${fmtMin(halfSplit)}</span>
               </div>
-              <div class="flex items-center gap-2">
-                <input id="elog-split-mins" type="number" min="1" max="${l.minutes - 1}" step="1" value="${halfSplit}" oninput="updateEditSplitPreview(${l.minutes})" class="app-input w-24 min-h-[36px] px-2.5 rounded-lg text-xs font-mono text-center" />
-                <span class="text-[11px] text-muted">min</span>
+              <div class="flex flex-wrap items-center gap-2">
+                <div class="flex items-center gap-1.5">
+                  <input id="elog-split-hours" type="number" min="0" max="${Math.floor((l.minutes - 1) / 60)}" step="1" value="${Math.floor(halfSplit / 60)}" class="app-input w-16 min-h-[36px] px-2 rounded-lg text-xs font-mono text-center" />
+                  <span class="text-[11px] text-muted">h</span>
+                  <input id="elog-split-mins" type="number" min="0" max="59" step="1" value="${halfSplit % 60}" class="app-input w-16 min-h-[36px] px-2 rounded-lg text-xs font-mono text-center" />
+                  <span class="text-[11px] text-muted">m</span>
+                </div>
                 <div class="flex flex-wrap gap-1 ml-auto">
                   ${[Math.max(1, Math.round(l.minutes * 0.25)), halfSplit].filter((v, i, a) => v >= 1 && v < l.minutes && a.indexOf(v) === i).map((v) => `<button type="button" onclick="setEditSplitMins(${v}, ${l.minutes})" class="px-2 py-1 rounded-md text-[10px] font-mono font-semibold text-secondary hover:text-primary" style="background: var(--bg-surface);">${fmtMin(v)}</button>`).join('')}
                 </div>
@@ -3897,26 +3900,24 @@
     AudioFX.click();
   }
 
-  function setEditSplitMins(v, totalMin) {
-    const inp = document.getElementById('elog-split-mins');
-    if (inp) inp.value = v;
-    updateEditSplitPreview(totalMin);
+  function setEditSplitMins(v) {
+    const safe = Math.max(1, parseInt(v, 10) || 1);
+    const hInp = document.getElementById('elog-split-hours');
+    const mInp = document.getElementById('elog-split-mins');
+    if (hInp) hInp.value = Math.floor(safe / 60);
+    if (mInp) mInp.value = safe % 60;
     AudioFX.click();
   }
 
-  function updateEditSplitPreview(totalMin) {
-    const inp = document.getElementById('elog-split-mins');
-    const prev = document.getElementById('elog-split-preview');
-    if (!inp || !prev) return;
-    const splitM = Math.max(1, Math.min(totalMin - 1, parseInt(inp.value, 10) || 1));
-    prev.textContent = `${fmtMin(totalMin - splitM)} + ${fmtMin(splitM)}`;
-  }
+  function updateEditSplitPreview() {}
 
   function handleSplitLog(logId) {
     const idx = state.logs.findIndex((x) => x.id === logId);
     if (idx === -1) return;
     const l = state.logs[idx];
-    const splitM = parseInt(document.getElementById('elog-split-mins')?.value, 10) || 0;
+    const h = Math.max(0, parseInt(document.getElementById('elog-split-hours')?.value, 10) || 0);
+    const m = Math.max(0, parseInt(document.getElementById('elog-split-mins')?.value, 10) || 0);
+    const splitM = h * 60 + m;
     if (splitM <= 0 || splitM >= l.minutes) {
       AudioFX.warn();
       showToast(`Pick between 1m and ${fmtMin(l.minutes - 1)}`, '', null, 2200, 'warn');
@@ -5948,7 +5949,7 @@
           <div class="py-3 flex items-center justify-between gap-3">
             <div class="min-w-0">
               <div class="text-sm font-medium">Personal Motivation</div>
-              <div class="text-[11px] text-muted mt-0.5 leading-snug">${(state.motivationMessages || []).length} message${(state.motivationMessages || []).length === 1 ? '' : 's'} · ${state.motivationSchedule === '2h' ? 'Every 2h' : state.motivationSchedule === 'daily' ? 'Once daily' : 'Manual only'}</div>
+              <div class="text-[11px] text-muted mt-0.5 leading-snug">${esc(getMotivationSettingsSummary())}</div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
               <button type="button" onclick="showMotivationPopup()" class="min-h-[32px] px-2.5 rounded-lg app-subtle text-xs font-semibold text-accent hover:opacity-90 whitespace-nowrap">Play Now</button>
@@ -6603,21 +6604,25 @@
     return null;
   }
 
-  function renderMotivationEmbedHtml(item) {
+  function renderMotivationEmbedHtml(item, autoplay = false) {
     const parsed = parseMotivationMediaUrl(item && item.url);
     if (!parsed) return '';
+    const loadAttr = autoplay ? '' : ' loading="lazy"';
     if (parsed.provider === 'youtube') {
+      const sep = parsed.embedUrl.includes('?') ? '&' : '?';
+      const src = autoplay ? `${parsed.embedUrl}${sep}autoplay=1&playsinline=1` : parsed.embedUrl;
       return `
         <div class="w-full overflow-hidden rounded-xl bg-black/90 aspect-video border app-divider">
-          <iframe src="${esc(parsed.embedUrl)}" title="${esc(item.title || parsed.label)}" class="w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen loading="lazy" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+          <iframe src="${esc(src)}" title="${esc(item.title || parsed.label)}" class="w-full h-full border-0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen${loadAttr} referrerpolicy="strict-origin-when-cross-origin"></iframe>
         </div>
       `;
     }
     if (parsed.provider === 'soundcloud') {
       const h = parsed.isPlaylist ? 300 : 166;
+      const src = autoplay ? parsed.embedUrl.replace('auto_play=false', 'auto_play=true') : parsed.embedUrl;
       return `
         <div class="w-full overflow-hidden rounded-xl border app-divider" style="height:${h}px;">
-          <iframe src="${esc(parsed.embedUrl)}" title="${esc(item.title || parsed.label)}" class="w-full h-full border-0" allow="autoplay" loading="lazy" scrolling="no"></iframe>
+          <iframe src="${esc(src)}" title="${esc(item.title || parsed.label)}" class="w-full h-full border-0" allow="autoplay"${loadAttr} scrolling="no"></iframe>
         </div>
       `;
     }
@@ -6625,7 +6630,7 @@
       const h = parsed.isPlaylist ? 352 : 152;
       return `
         <div class="w-full overflow-hidden rounded-xl border app-divider" style="height:${h}px;">
-          <iframe src="${esc(parsed.embedUrl)}" title="${esc(item.title || parsed.label)}" class="w-full h-full border-0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture" loading="lazy"></iframe>
+          <iframe src="${esc(parsed.embedUrl)}" title="${esc(item.title || parsed.label)}" class="w-full h-full border-0" allow="autoplay; clipboard-write; encrypted-media; fullscreen; picture-in-picture"${loadAttr}></iframe>
         </div>
       `;
     }
@@ -6656,6 +6661,32 @@
     const activeMsgs = (state.motivationMessages || []).filter((m) => String(m || '').trim() && !disabled.has(m));
     const activeMedia = (state.motivationMedia || []).filter((x) => x && x.autoEnabled !== false && parseMotivationMediaUrl(x.url));
     return { activeMsgs, activeMedia };
+  }
+
+  function getMotivationSettingsSummary() {
+    const mediaCount = (state.motivationMedia || []).filter((x) => x && parseMotivationMediaUrl(x.url)).length;
+    const msgCount = (state.motivationMessages || []).filter((m) => String(m || '').trim()).length;
+    const parts = [];
+    if (mediaCount > 0) parts.push(`${mediaCount} audio`);
+    if (msgCount > 0) parts.push(`${msgCount} ${msgCount === 1 ? 'message' : 'messages'}`);
+    if (!parts.length) parts.push('0 messages');
+
+    const mode = state.motivationSchedule || 'daily';
+    let sched = 'Manual only';
+    if (mode === '2h') {
+      sched = 'Every 2h';
+    } else if (mode === 'daily') {
+      sched = state.motivationDailyTime ? `Daily at ${fmtTime24To12(state.motivationDailyTime)}` : 'Once daily';
+    } else if (mode === 'custom') {
+      if (state.motivationCustomMode === 'times') {
+        const times = Array.isArray(state.motivationCustomTimes) ? state.motivationCustomTimes : [];
+        sched = times.length === 1 ? `Daily at ${fmtTime24To12(times[0])}` : times.length > 1 ? `${times.length} times daily` : 'Custom times';
+      } else {
+        const val = Math.max(1, Number(state.motivationIntervalVal) || 90);
+        sched = state.motivationIntervalUnit === 'hr' ? `Every ${val}h` : `Every ${fmtMin(val)}`;
+      }
+    }
+    return `${parts.join(' · ')} · ${sched}`;
   }
 
   function renderMotivationSchedulePanel() {
@@ -6976,7 +7007,7 @@
     const parsed = parseMotivationMediaUrl(item.url);
     if (!parsed) return;
     AudioFX.click();
-    const embedHtml = renderMotivationEmbedHtml(item);
+    const embedHtml = renderMotivationEmbedHtml(item, true);
     const trans = (item.transcript || '').trim();
     openModal(`
       <div class="space-y-3.5">
@@ -7109,7 +7140,7 @@
     openMotivationModal();
   }
 
-  function showMotivationPopup(msgOverride = '') {
+  function showMotivationPopup(msgOverride = '', isAuto = false) {
     const { activeMsgs, activeMedia } = getActiveMotivationPool();
     const useOrder = state.motivationPlayOrder === 'order';
     let msg = '';
@@ -7118,25 +7149,29 @@
     if (msgOverride) {
       msg = String(msgOverride);
     } else {
-      const msgPool = activeMsgs.length ? activeMsgs : (state.motivationMessages || []);
-      if (msgPool.length) {
-        const idx = useOrder ? (Number(state.motivationNextIdx) || 0) % msgPool.length : Math.floor(Math.random() * msgPool.length);
-        msg = String(msgPool[idx]);
-      } else {
-        msg = 'Take a breath and refocus on what matters right now.';
-      }
       if (activeMedia.length) {
         const mIdx = useOrder ? (Number(state.motivationNextIdx) || 0) % activeMedia.length : Math.floor(Math.random() * activeMedia.length);
         pickMedia = activeMedia[mIdx];
       }
+      const msgPool = activeMsgs.length ? activeMsgs : (state.motivationMessages || []).filter((m) => String(m || '').trim());
+      if (msgPool.length) {
+        const idx = useOrder ? (Number(state.motivationNextIdx) || 0) % msgPool.length : Math.floor(Math.random() * msgPool.length);
+        msg = String(msgPool[idx]);
+      } else if (pickMedia) {
+        msg = pickMedia.title || 'Motivation reminder';
+      } else {
+        msg = 'Take a breath and refocus on what matters right now.';
+      }
       if (useOrder) state.motivationNextIdx = (Number(state.motivationNextIdx) || 0) + 1;
     }
 
-    const embedHtml = pickMedia ? renderMotivationEmbedHtml(pickMedia) : '';
+    const embedHtml = pickMedia ? renderMotivationEmbedHtml(pickMedia, true) : '';
     const trans = pickMedia ? String(pickMedia.transcript || '').trim() : '';
 
-    state.lastMotivationAt = Date.now();
-    state.lastMotivationDate = getTodayKey(0);
+    if (isAuto) {
+      state.lastMotivationAt = Date.now();
+      state.lastMotivationDate = getTodayKey(0);
+    }
     saveState();
 
     openModal(`
@@ -7195,13 +7230,13 @@
     if (mode === 'daily') {
       if (state.lastMotivationDate === today) return;
       const target = timeToMins(state.motivationDailyTime || '');
-      if (target === null || np.minsNow >= target) showMotivationPopup();
+      if (target === null || np.minsNow >= target) showMotivationPopup('', true);
       return;
     }
 
     if (mode === '2h') {
       if (now - (Number(state.lastMotivationAt) || 0) >= 2 * 60 * 60 * 1000) {
-        showMotivationPopup();
+        showMotivationPopup('', true);
       }
       return;
     }
@@ -7212,20 +7247,20 @@
         if (!times.length) return;
         if (!state.motivationFiredSlots || typeof state.motivationFiredSlots !== 'object') state.motivationFiredSlots = {};
         const firedToday = new Set(Array.isArray(state.motivationFiredSlots[today]) ? state.motivationFiredSlots[today] : []);
-        const dueSlot = times.find((t) => {
+        const dueSlots = times.filter((t) => {
           const tm = timeToMins(t);
           return tm !== null && np.minsNow >= tm && !firedToday.has(t);
         });
-        if (dueSlot) {
-          firedToday.add(dueSlot);
+        if (dueSlots.length) {
+          dueSlots.forEach((t) => firedToday.add(t));
           state.motivationFiredSlots = { [today]: [...firedToday] };
-          showMotivationPopup();
+          showMotivationPopup('', true);
         }
       } else {
         const val = Math.max(1, Number(state.motivationIntervalVal) || 90);
         const unitMs = state.motivationIntervalUnit === 'hr' ? 60 * 60 * 1000 : 60 * 1000;
         if (now - (Number(state.lastMotivationAt) || 0) >= val * unitMs) {
-          showMotivationPopup();
+          showMotivationPopup('', true);
         }
       }
     }
@@ -7238,7 +7273,15 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) checkDayRollover();
+    if (!document.hidden) {
+      checkDayRollover();
+      checkMotivationTrigger();
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    checkDayRollover();
+    checkMotivationTrigger();
   });
 
   document.addEventListener('DOMContentLoaded', () => {
@@ -7251,7 +7294,7 @@
       } else {
         checkMotivationTrigger();
       }
-    }, 1800);
+    }, 600);
     setTimeout(maybeAutoSlacking, 12000);
     setInterval(() => {
       checkDayRollover();
