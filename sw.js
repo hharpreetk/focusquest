@@ -1,10 +1,10 @@
-const CACHE_NAME = 'cadence-v26';
+const CACHE_NAME = 'cadence-v40';
 const BASE_URL = new URL('./', self.registration.scope);
 const INDEX_URL = new URL('index.html', BASE_URL).href;
 const ASSETS_TO_CACHE = [
   '',
   'index.html',
-  'app.js?v=26',
+  'app.js?v=40',
   'manifest.json',
   'icon.svg',
   'icon-maskable.svg',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
 
   const isCodeOrDoc =
     event.request.mode === 'navigate' ||

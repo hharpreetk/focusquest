@@ -123,6 +123,7 @@
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
 
+
     select.clean-select {
       appearance: none;
       -webkit-appearance: none;
@@ -402,19 +403,43 @@
     }
     .dopamine-card {
       background-color: var(--bg-surface);
-      border: 1px solid rgba(52, 211, 153, 0.55);
-      background-image: radial-gradient(ellipse 85% 90% at 15% 0%, rgba(16, 185, 129, 0.2), transparent 65%), radial-gradient(ellipse 60% 80% at 90% 100%, rgba(56, 189, 248, 0.14), transparent 65%);
-      box-shadow: 0 12px 38px -8px rgba(16, 185, 129, 0.38), 0 18px 40px -16px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(52, 211, 153, 0.6);
+      background-image:
+        radial-gradient(ellipse 90% 95% at 10% 0%, rgba(16, 185, 129, 0.24), transparent 60%),
+        radial-gradient(ellipse 70% 85% at 95% 100%, rgba(56, 189, 248, 0.18), transparent 60%);
+      box-shadow: 0 18px 44px -10px rgba(16, 185, 129, 0.42), 0 18px 42px -18px rgba(0, 0, 0, 0.5);
     }
     .dopamine-show { animation: dopamine-in 420ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     .dopamine-hide { animation: dopamine-out 240ms ease forwards; }
 
+    @keyframes celebrate-ring {
+      0% { transform: scale(0.75); opacity: 0.9; }
+      100% { transform: scale(1.6); opacity: 0; }
+    }
+    .celebrate-ring { animation: celebrate-ring 780ms cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
     @keyframes spark-bounce {
       0%, 100% { transform: scale(1) rotate(0deg); }
-      35% { transform: scale(1.2) rotate(-8deg); }
+      35% { transform: scale(1.22) rotate(-8deg); }
       65% { transform: scale(1.08) rotate(6deg); }
     }
     .spark-bounce { animation: spark-bounce 620ms cubic-bezier(0.16, 1, 0.3, 1); }
+
+    .alert-card {
+      position: relative;
+      overflow: hidden;
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-hairline);
+      box-shadow: 0 6px 20px -12px rgba(0, 0, 0, 0.28);
+    }
+    .alert-warn {
+      border-color: rgba(245, 158, 11, 0.28);
+      background-image: linear-gradient(135deg, rgba(245, 158, 11, 0.08), transparent 65%);
+    }
+    .alert-danger {
+      border-color: rgba(244, 63, 94, 0.26);
+      background-image: linear-gradient(135deg, rgba(244, 63, 94, 0.08), transparent 65%);
+    }
 
     @keyframes spin-slow {
       from { transform: rotate(0deg); }
@@ -740,12 +765,19 @@
                 <div id="buckets-list" class="space-y-3"></div>
               </div>
 
-              <!-- Today's Activity Log + 24h Day Timeline -->
+              <!-- Today's / Yesterday's Activity Log + 24h Day Timeline -->
               <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3">
-                <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
-                  <h2 class="text-base font-bold whitespace-nowrap">Log</h2>
+                <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b app-divider">
+                  <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-[11px] font-semibold shrink-0">
+                    <button type="button" id="log-view-today" onclick="setLogViewDay('today')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Today</button>
+                    <button type="button" id="log-view-yesterday" onclick="setLogViewDay('yesterday')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Yest</button>
+                  </div>
                   <span id="log-total-label" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0m / 24h</span>
                 </div>
+                <button type="button" id="log-catchup-bar" onclick="openLogTimeModal(60, '', getTodayKey(-1))" class="hidden w-full px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-500 text-xs font-semibold flex items-center justify-between gap-2 hover:bg-amber-500/15 transition-colors text-left">
+                  <span id="log-catchup-text" class="truncate"></span>
+                  <span class="shrink-0 font-bold">Catch up →</span>
+                </button>
                 <div class="space-y-1.5">
                   <div id="day-timeline-bar" class="w-full h-3 rounded-full overflow-hidden flex app-subtle" role="img" aria-label="24-hour day timeline"></div>
                   <div id="day-timeline-readout" class="text-[11px] font-mono tabular-nums text-muted min-h-[15px] truncate"></div>
@@ -794,8 +826,9 @@
                   <div id="plan-new-cat-row" class="hidden flex flex-wrap items-center gap-2 p-2.5 rounded-xl app-subtle">
                     <input id="plan-new-cat-name" type="text" maxlength="24" placeholder="New category name" onkeydown="if(event.key==='Enter'){event.preventDefault();createPlanInlineCategory();}" class="app-input flex-1 min-w-[140px] min-h-[34px] px-3 rounded-lg text-xs font-semibold" />
                     <div class="flex items-center gap-1 shrink-0">
-                      <button type="button" id="plan-new-type-focus" onclick="setPlanNewCatType('focus')" class="px-2.5 py-1 rounded-md text-xs font-semibold seg-active">Focus</button>
-                      <button type="button" id="plan-new-type-balance" onclick="setPlanNewCatType('balance')" class="px-2.5 py-1 rounded-md text-xs font-semibold seg-idle">Balance</button>
+                      <button type="button" id="plan-new-type-focus" onclick="setPlanNewCatType('focus')" class="px-2 py-1 rounded-md text-xs font-semibold seg-active">Focus</button>
+                      <button type="button" id="plan-new-type-balance" onclick="setPlanNewCatType('balance')" class="px-2 py-1 rounded-md text-xs font-semibold seg-idle">Balance</button>
+                      <button type="button" id="plan-new-type-obligation" onclick="setPlanNewCatType('obligation')" class="px-2 py-1 rounded-md text-xs font-semibold seg-idle">Obligation</button>
                     </div>
                     <button type="button" onclick="createPlanInlineCategory()" class="min-h-[34px] px-3 rounded-lg text-xs font-bold text-white" style="background: var(--accent);">Add</button>
                   </div>
@@ -903,7 +936,7 @@
               <h2 class="text-base font-bold whitespace-nowrap">Time Logged</h2>
               <label class="flex items-center gap-1.5 text-xs font-medium text-secondary cursor-pointer whitespace-nowrap">
                 <input id="stats-all-cats" type="checkbox" onchange="toggleStatsAll(this.checked)" class="app-checkbox w-4 h-4 shrink-0" />
-                <span>Balance</span>
+                <span>All 24h</span>
               </label>
             </div>
             <div id="stacked-legend" class="flex flex-wrap items-center gap-1.5 text-xs text-secondary"></div>
@@ -939,16 +972,41 @@
             </div>
           </div>
 
-          <!-- Custom Watchlist Trend Line Charts (user adds/removes any category to watch closely against a daily target) -->
+          <!-- Tasks Completed vs Assigned Daily Comparison Chart -->
+          <div id="stats-tasks-chart-card" class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
+            <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
+              <h2 class="text-base font-bold whitespace-nowrap">Tasks vs Assigned</h2>
+              <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-[11px] font-semibold">
+                <button type="button" id="stats-tf-all" onclick="setStatsTaskFilter('all')" class="px-2.5 py-1 rounded-md whitespace-nowrap">All</button>
+                <button type="button" id="stats-tf-important" onclick="setStatsTaskFilter('important')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Important</button>
+              </div>
+            </div>
+            <div class="flex items-center gap-4 text-[11px] text-muted">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Completed</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm app-subtle border app-divider inline-block"></span>Assigned</span>
+            </div>
+            <div id="stats-tasks-chart" class="w-full flex flex-col"></div>
+            <div id="stats-tasks-readout" class="text-xs font-mono tabular-nums text-muted text-right min-h-[16px]"></div>
+            <div id="stats-tasks-feedback" class="hidden"></div>
+          </div>
+
+          <!-- Custom Watchlist Trend Line Charts (Categories & Selected Tags) -->
           <div class="space-y-4">
-            <div class="flex items-center justify-between gap-3 px-1">
+            <div class="flex flex-wrap items-center justify-between gap-2 px-1">
               <h2 class="text-base font-semibold text-primary whitespace-nowrap">Tracked Trends</h2>
-              <button type="button" onclick="openTrackCategoryModal()" class="min-h-[34px] px-3 rounded-xl app-subtle text-xs font-semibold text-accent hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap">
-                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                <span>Track Category</span>
-              </button>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="openTrackTagModal()" class="min-h-[34px] px-3 rounded-xl app-subtle text-xs font-semibold text-secondary hover:text-primary flex items-center gap-1.5 whitespace-nowrap">
+                  <i data-lucide="tag" class="w-3.5 h-3.5"></i>
+                  <span>Track Tag</span>
+                </button>
+                <button type="button" onclick="openTrackCategoryModal()" class="min-h-[34px] px-3 rounded-xl app-subtle text-xs font-semibold text-accent hover:opacity-90 flex items-center gap-1.5 whitespace-nowrap">
+                  <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                  <span>Track Category</span>
+                </button>
+              </div>
             </div>
             <div id="tracked-trends-list" class="space-y-4"></div>
+            <div id="tracked-tags-list" class="space-y-4"></div>
           </div>
 
           <!-- Practical Category Breakdown & Weekly Pace -->
@@ -985,17 +1043,20 @@
             <div class="lg:col-span-5 app-surface rounded-2xl p-4 sm:p-5 space-y-4 min-w-0">
               <h2 class="text-base font-bold pb-2 border-b app-divider whitespace-nowrap">Add Break Reward</h2>
               <form onsubmit="handleAddRewardFromPage(event)" class="space-y-3">
-                <input id="reward-break-name" type="text" required maxlength="40" placeholder="Reward (e.g. Coffee, Walk)" class="app-input w-full min-h-[42px] px-3.5 rounded-xl text-sm" />
-                <div class="grid grid-cols-3 gap-2">
-                  <input id="reward-group-name" type="text" maxlength="32" placeholder="Group label (opt.)" class="col-span-2 app-input min-h-[40px] px-3.5 rounded-xl text-xs" />
-                  <div class="flex items-center gap-1">
-                    <input id="reward-break-mins" type="number" min="5" max="120" step="5" value="15" aria-label="Minutes" class="app-input w-full min-h-[40px] px-2 rounded-xl text-xs font-mono text-center" />
+                <div class="flex items-center gap-2">
+                  <input id="reward-break-name" type="text" required maxlength="40" placeholder="Reward (e.g. Coffee, Walk)" class="app-input flex-1 min-w-0 min-h-[42px] px-3.5 rounded-xl text-sm" />
+                  <div class="flex items-center gap-1 shrink-0 w-24">
+                    <input id="reward-break-mins" type="number" min="1" max="180" step="1" value="15" oninput="syncBreakTimeTabs('reward-time-tabs', Number(this.value))" aria-label="Minutes" class="app-input w-full min-h-[42px] px-2 rounded-xl text-sm font-mono text-center" />
                     <span class="text-xs text-muted">m</span>
                   </div>
                 </div>
+                <div id="reward-time-tabs" class="flex flex-wrap items-center gap-1.5"></div>
                 <button type="submit" class="w-full min-h-[42px] rounded-xl text-sm font-medium text-white transition-opacity hover:opacity-90" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Add Reward</button>
               </form>
-              <div id="reward-quick-presets" class="flex flex-wrap gap-1.5 pt-1 border-t app-divider"></div>
+              <div class="space-y-1.5 pt-2 border-t app-divider">
+                <div class="text-[11px] font-medium text-muted">Quick name suggestions</div>
+                <div id="reward-quick-presets" class="flex flex-wrap gap-1.5"></div>
+              </div>
             </div>
           </div>
         </section>
@@ -1046,7 +1107,7 @@
   <!-- Centered Modal -->
   <div id="modal-backdrop" onclick="handleModalBackdrop(event)" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-[3px]">
     <div id="modal-card" class="anim-pop-in w-full max-w-md max-h-[86vh] overflow-y-auto app-surface rounded-2xl p-5 sm:p-6 relative shadow-2xl">
-      <button type="button" onclick="closeModal()" aria-label="Close" class="absolute top-3.5 right-3.5 min-h-[36px] min-w-[36px] rounded-xl app-subtle text-muted hover:text-primary flex items-center justify-center">
+      <button type="button" id="modal-close-btn" onclick="closeModal()" aria-label="Close" class="absolute top-3.5 right-3.5 min-h-[36px] min-w-[36px] rounded-xl app-subtle text-muted hover:text-primary flex items-center justify-center">
         <i data-lucide="x" class="w-4 h-4"></i>
       </button>
       <div id="modal-body"></div>
@@ -1054,6 +1115,6 @@
   </div>
 
   <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportJson(event)" />
-  <script src="./app.js?v=26"></script>
+  <script src="./app.js?v=40"></script>
 </body>
 </html>
