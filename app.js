@@ -1667,6 +1667,10 @@
     const subLabel = isLegacyAutoBucketName(bucket)
       ? `${bucket.breakMinutes}m`
       : `${esc(bucket.name)} · ${bucket.breakMinutes}m`;
+    const pauseInfo = getActiveBreakPause();
+    const actionHtml = pauseInfo
+      ? `<div class="rounded-xl p-3 app-subtle border border-rose-500/25 text-xs text-secondary leading-snug"><span class="font-semibold text-rose-500">Breaks paused until tomorrow</span> · ${esc(pauseInfo.summary)}</div>`
+      : `<div class="flex gap-2"><button type="button" onclick="openLogBreakModal('${bucket.id}')" class="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Log Break</button></div>`;
     openModal(`
       <div class="text-center space-y-4 py-2">
         ${celebrationGraphicSvg('#10b981')}
@@ -1676,15 +1680,19 @@
           <p class="text-sm font-mono tabular-nums text-secondary mt-1">${subLabel}</p>
           ${extraHtml}
         </div>
-        <div class="flex gap-2">
-          <button type="button" onclick="openLogBreakModal('${bucket.id}')" class="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Log Break</button>
-        </div>
+        ${actionHtml}
         <button type="button" onclick="closeModal()" class="text-xs font-semibold text-muted hover:text-primary">Later</button>
       </div>
     `, 'celebrate');
   }
 
   function startBreakFromBucket(bucketId) {
+    const pauseInfo = getActiveBreakPause();
+    if (pauseInfo) {
+      AudioFX.warn();
+      showToast(`Breaks paused until tomorrow · ${pauseInfo.summary}`, '', null, 2800, 'warn');
+      return;
+    }
     const b = state.buckets.find((x) => x.id === bucketId);
     if (!b) return;
     b.claimed = true;
@@ -1719,6 +1727,12 @@
   }
 
   function openLogBreakModal(bucketId, expandTime = false) {
+    const pauseInfo = getActiveBreakPause();
+    if (pauseInfo) {
+      AudioFX.warn();
+      showToast(`Breaks paused until tomorrow · ${pauseInfo.summary}`, '', null, 3000, 'warn');
+      return;
+    }
     const b = state.buckets.find((x) => x.id === bucketId);
     if (!b) return;
     breakLogBucketId = bucketId;
@@ -1959,6 +1973,12 @@
   }
 
   function claimBreakWithoutLogging(bucketId) {
+    const pauseInfo = getActiveBreakPause();
+    if (pauseInfo) {
+      AudioFX.warn();
+      showToast(`Breaks paused until tomorrow · ${pauseInfo.summary}`, '', null, 3000, 'warn');
+      return;
+    }
     const b = state.buckets.find((x) => x.id === bucketId);
     if (!b) return;
     b.claimed = true;
@@ -2166,11 +2186,66 @@
     return picked;
   }
 
+  function dailyMinutesByCat(dateKey = getTodayKey(0)) {
+    const map = {};
+    state.categories.forEach((c) => { map[c.id] = 0; });
+    state.logs.forEach((l) => {
+      if (l.date === dateKey && map[l.categoryId] !== undefined) map[l.categoryId] += l.minutes;
+    });
+    return map;
+  }
+
+  function evalDailyLimits(dateKey = getTodayKey(0)) {
+    const totals = dailyMinutesByCat(dateKey);
+    return state.categories
+      .filter((c) => Number(c.dailyMaxH) > 0)
+      .map((c) => {
+        const dailyMaxH = Number(c.dailyMaxH) || 0;
+        const actualMin = totals[c.id] || 0;
+        const actualH = actualMin / 60;
+        let status = 'ok';
+        if (actualH > dailyMaxH) status = 'exceeded';
+        else if (actualH >= dailyMaxH * 0.8) status = 'approaching';
+        return {
+          cat: c,
+          actualMin,
+          actualH,
+          dailyMaxH,
+          status,
+          pauseBreaks: Boolean(c.pauseBreaksOnOverLimit),
+          negFeedback: Boolean(c.negativeFeedbackOnOverLimit),
+          customNote: pickSessionAlertMsg(c, 'max'),
+          mediaUrl: (c.maxMediaUrl || '').trim()
+        };
+      });
+  }
+
+  function getActiveBreakPause() {
+    const triggers = evalDailyLimits(getTodayKey(0)).filter((r) => r.status === 'exceeded' && r.pauseBreaks);
+    if (!triggers.length) return null;
+    const first = triggers[0];
+    const summary = triggers.length === 1
+      ? `${first.cat.name} over ${first.dailyMaxH}h today (${fmtHr(first.actualMin)})`
+      : `${triggers.map((t) => t.cat.name).join(', ')} over daily max`;
+    return { paused: true, triggers, summary };
+  }
+
+  function dismissDailyBanner(catId) {
+    const today = getTodayKey(0);
+    if (!state.dismissedDailyAlerts) state.dismissedDailyAlerts = {};
+    state.dismissedDailyAlerts[`${today}_${catId}`] = true;
+    saveState();
+    AudioFX.click();
+    renderDay();
+  }
+
   function catHasCustomAlerts(cat) {
     if (!cat) return false;
     return getCatAlertMessages(cat, 'max').length > 0
       || getCatAlertMessages(cat, 'min').length > 0
       || Boolean((cat.maxMediaUrl || '').trim() || (cat.minMediaUrl || '').trim())
+      || Number(cat.dailyMaxH) > 0
+      || Boolean(cat.pauseBreaksOnOverLimit || cat.negativeFeedbackOnOverLimit)
       || (normalizeCatType(cat.type) === 'focus' && cat.inactiveDays !== undefined && Number(cat.inactiveDays) !== 7);
   }
 
@@ -2340,6 +2415,9 @@
     const minList = getCatAlertMessages(c, 'min');
     const isFocus = normalizeCatType(c.type) === 'focus';
     const inactiveVal = c.inactiveDays !== undefined ? Number(c.inactiveDays) : 7;
+    const dailyMaxVal = Number(c.dailyMaxH) > 0 ? Number(c.dailyMaxH) : '';
+    const pauseBreaksOn = Boolean(c.pauseBreaksOnOverLimit);
+    const negFeedbackOn = Boolean(c.negativeFeedbackOnOverLimit);
 
     openModal(`
       <form onsubmit="saveCatLimitNotes(event, '${c.id}')" class="space-y-4">
@@ -2349,9 +2427,33 @@
         </div>
         <p class="text-[11px] text-muted leading-snug -mt-2">If you add multiple messages, one is picked at random when the alert shows.</p>
 
+        <div class="space-y-3 pt-2 border-t app-divider">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-primary">Daily max (h)</div>
+              <div class="text-[10px] text-muted leading-snug">Optional · leave blank or 0 to turn off</div>
+            </div>
+            <input id="cat-daily-max-inp" type="number" min="0" max="24" step="0.5" value="${dailyMaxVal}" placeholder="0" class="app-input w-20 min-h-[36px] px-2 rounded-xl text-xs font-mono text-center shrink-0" />
+          </div>
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-primary">Pause breaks when over daily max</div>
+              <div class="text-[10px] text-muted leading-snug">Strict lock with no override · resets tomorrow</div>
+            </div>
+            <input id="cat-pause-breaks-inp" type="checkbox" ${pauseBreaksOn ? 'checked' : ''} class="app-checkbox shrink-0" />
+          </label>
+          <label class="flex items-center justify-between gap-3 cursor-pointer">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-primary">Show feedback popup when over max</div>
+              <div class="text-[10px] text-muted leading-snug">Shows your over-max message every time you log past the limit</div>
+            </div>
+            <input id="cat-neg-feedback-inp" type="checkbox" ${negFeedbackOn ? 'checked' : ''} class="app-checkbox shrink-0" />
+          </label>
+        </div>
+
         <div class="space-y-2 pt-1 border-t app-divider">
           <div class="flex items-center justify-between gap-2 pt-2">
-            <span class="text-xs font-semibold text-primary">Over max alert (${c.upperH || 0}h)</span>
+            <span class="text-xs font-semibold text-primary">Over max alert${Number(c.dailyMaxH) > 0 ? ' (daily & weekly)' : ` (${c.upperH || 0}h)`}</span>
             <button type="button" onclick="addCatAlertMsgRow('max')" class="min-h-[28px] px-2.5 rounded-lg app-subtle text-[11px] font-semibold text-accent hover:opacity-85 flex items-center gap-1 whitespace-nowrap">
               <i data-lucide="plus" class="w-3 h-3"></i>
               <span>Add message</span>
@@ -2457,6 +2559,10 @@
       c.minMsg = minMsgs[0] || '';
       c.maxMediaUrl = resolvedMaxUrl || '';
       c.minMediaUrl = resolvedMinUrl || '';
+      const dMaxRaw = parseFloat(document.getElementById('cat-daily-max-inp')?.value);
+      c.dailyMaxH = Number.isFinite(dMaxRaw) && dMaxRaw > 0 ? Math.min(24, dMaxRaw) : 0;
+      c.pauseBreaksOnOverLimit = Boolean(document.getElementById('cat-pause-breaks-inp')?.checked);
+      c.negativeFeedbackOnOverLimit = Boolean(document.getElementById('cat-neg-feedback-inp')?.checked);
       if (normalizeCatType(c.type) === 'focus') {
         const daysEl = document.getElementById('cat-inactive-days-inp');
         if (daysEl) c.inactiveDays = Math.max(0, Math.min(90, parseInt(daysEl.value, 10) || 0));
@@ -2576,6 +2682,27 @@
     if (!c) return;
     AudioFX.click();
 
+    if (kind === 'daily') {
+      const row = evalDailyLimits(getTodayKey(0)).find((r) => r.cat.id === catId);
+      const dailyMaxH = row ? row.dailyMaxH : (Number(c.dailyMaxH) || 0);
+      const isDanger = !row || row.status === 'exceeded';
+      const pauseNote = isDanger && c.pauseBreaksOnOverLimit
+        ? 'Breaks are paused until tomorrow.'
+        : (isDanger ? 'Daily limit reached. Consider slowing down here.' : 'Getting close to your daily limit.');
+      openModal(buildLimitPopupHtml({
+        isDanger,
+        badge: isDanger ? 'Over Daily Limit' : 'Near Daily Limit',
+        title: c.name,
+        statText: row ? `${fmtHr(row.actualMin)} / ${dailyMaxH}h today` : `${dailyMaxH}h daily max`,
+        note: pickSessionAlertMsg(c, 'max'),
+        mediaUrl: (c.maxMediaUrl || '').trim(),
+        fallbackText: pauseNote,
+        catId: c.id,
+        showLogBtn: false
+      }), isDanger ? 'alert-danger' : 'alert-warn');
+      return;
+    }
+
     if (kind === 'max' || kind === 'approaching') {
       const row = evalLimits().find((r) => r.cat.id === catId);
       const isDanger = kind === 'max' || (row && row.status === 'exceeded');
@@ -2671,12 +2798,48 @@
     `, 'alert-warn');
   }
 
+  function maybeDailyLimitPopup(catId) {
+    const today = getTodayKey(0);
+    const row = evalDailyLimits(today).find((r) => r.cat.id === catId);
+    if (!row || (row.status !== 'approaching' && row.status !== 'exceeded')) return false;
+    if (!state.dailyLimitAlertState) state.dailyLimitAlertState = {};
+    const key = `${today}_${catId}`;
+    const repeatOnLog = row.status === 'exceeded' && row.negFeedback;
+    if (!repeatOnLog && state.dailyLimitAlertState[key] === row.status) return false;
+    state.dailyLimitAlertState[key] = row.status;
+    saveState();
+
+    AudioFX.warn();
+    Haptics.nudge();
+    const isDanger = row.status === 'exceeded';
+    const extraPause = isDanger && row.pauseBreaks ? ' Breaks are paused until tomorrow.' : '';
+    const fallbackText = isDanger
+      ? `Daily limit reached.${extraPause}`
+      : 'Getting close to your daily limit.';
+    const noteText = row.customNote
+      ? (isDanger && row.pauseBreaks ? `${row.customNote}\n\nBreaks are paused until tomorrow.` : row.customNote)
+      : '';
+    openModal(buildLimitPopupHtml({
+      isDanger,
+      badge: isDanger ? 'Over Daily Limit' : 'Near Daily Limit',
+      title: row.cat.name,
+      statText: `${fmtHr(row.actualMin)} / ${row.dailyMaxH}h today`,
+      note: noteText,
+      mediaUrl: row.mediaUrl,
+      fallbackText,
+      catId: row.cat.id,
+      showLogBtn: false
+    }), isDanger ? 'alert-danger' : 'alert-warn');
+    return true;
+  }
+
   function maybeLimitPopup(catId) {
     const wkStart = getWeekKeys()[0];
     const row = evalLimits().find((r) => r.cat.id === catId);
     if (!row || (row.status !== 'approaching' && row.status !== 'exceeded')) return;
     const key = `${wkStart}_${catId}`;
-    if (state.limitAlertState[key] === row.status) return;
+    const repeatOnLog = row.status === 'exceeded' && Boolean(row.cat.negativeFeedbackOnOverLimit);
+    if (!repeatOnLog && state.limitAlertState[key] === row.status) return;
     state.limitAlertState[key] = row.status;
     saveState();
 
@@ -4070,6 +4233,7 @@
     const dateSuffix = targetDate !== today ? ` (${formatShortDate(targetDate)})` : '';
     showToast(`Logged +${fmtMin(entry.minutes)} · ${cat.name}${dateSuffix}`, 'Undo', undoLastLog, 4500);
     if (entry.tags && entry.tags.length && maybeShowTagDemoteModal(entry.tags, entry.date)) return entry;
+    if (targetDate === today && maybeDailyLimitPopup(cat.id)) return entry;
     maybeLimitPopup(cat.id);
     return entry;
   }
@@ -4497,57 +4661,93 @@
   function renderDay() {
     const today = getTodayKey(0);
 
-    // Separate dismissible clean alert cards for exceeded max limits + inactive focus categories
+    // Separate dismissible clean alert cards for daily max, weekly max, and inactive focus categories
+    const dailyAlerts = evalDailyLimits(today).filter((r) =>
+      r.status === 'exceeded' && !(state.dismissedDailyAlerts && state.dismissedDailyAlerts[`${today}_${r.cat.id}`])
+    );
     const maxAlerts = evalLimits().filter((r) =>
       r.status === 'exceeded' && !(state.dismissedMaxAlerts && state.dismissedMaxAlerts[`${today}_${r.cat.id}`])
     );
     const inactiveAlerts = getInactiveFocusAlerts();
     const bannersWrap = document.getElementById('day-limit-banners');
     if (bannersWrap) {
-      const maxHtml = maxAlerts.map((a) => `
-        <div class="limit-alert-card limit-alert-card-danger px-3.5 py-2.5 space-y-0.5">
-          <div class="flex items-center justify-between gap-2.5 min-h-[20px]">
-            <button type="button" onclick="openLimitAlertPopup('max', '${a.cat.id}')" class="flex items-center gap-2 min-w-0 flex-1 text-left focus:outline-none">
-              <i data-lucide="alert-circle" class="w-4 h-4 text-rose-500 shrink-0"></i>
-              <span class="text-sm font-semibold text-primary truncate leading-tight">${esc(a.cat.name)}</span>
-            </button>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span class="text-[11px] font-mono tabular-nums font-medium text-rose-500 whitespace-nowrap leading-none">${esc(fmtHr(a.actualMin))} / ${a.cat.upperH || 0}h max</span>
-              <button type="button" onclick="event.stopPropagation(); dismissMaxBanner('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 flex items-center justify-center transition-colors">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+      const dailyHtml = dailyAlerts.map((a) => `
+        <div class="limit-alert-card limit-alert-card-danger px-3.5 py-2.5 flex items-center gap-3">
+          <span class="w-4 h-4 inline-flex items-center justify-center shrink-0 text-rose-500">
+            <i data-lucide="alert-circle" class="w-4 h-4 block"></i>
+          </span>
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex items-center justify-between gap-2 min-h-[18px]">
+              <button type="button" onclick="openLimitAlertPopup('daily', '${a.cat.id}')" class="min-w-0 flex-1 text-left focus:outline-none">
+                <span class="block text-sm font-semibold text-primary truncate leading-none">${esc(a.cat.name)}</span>
               </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-[11px] font-mono tabular-nums font-medium text-rose-500 whitespace-nowrap leading-none">${esc(fmtHr(a.actualMin))} / ${a.dailyMaxH}h today</span>
+                <button type="button" onclick="event.stopPropagation(); dismissDailyBanner('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 inline-flex items-center justify-center transition-colors">
+                  <i data-lucide="x" class="w-3.5 h-3.5 block"></i>
+                </button>
+              </div>
+            </div>
+            <div onclick="openLimitAlertPopup('daily', '${a.cat.id}')" class="cursor-pointer space-y-0.5">
+              <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || 'Daily limit reached.')}</p>
+              ${a.pauseBreaks ? `<p class="text-[11px] font-medium text-rose-500 leading-snug">Breaks paused until tomorrow</p>` : ''}
+              ${a.mediaUrl ? `<div class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 pt-0.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></div>` : ''}
             </div>
           </div>
-          <div onclick="openLimitAlertPopup('max', '${a.cat.id}')" class="pl-6 pr-1 cursor-pointer space-y-1">
-            <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || 'Weekly limit reached.')}</p>
-            ${a.mediaUrl ? `<div class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 pt-0.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></div>` : ''}
+        </div>
+      `).join('');
+      const maxHtml = maxAlerts.map((a) => `
+        <div class="limit-alert-card limit-alert-card-danger px-3.5 py-2.5 flex items-center gap-3">
+          <span class="w-4 h-4 inline-flex items-center justify-center shrink-0 text-rose-500">
+            <i data-lucide="alert-circle" class="w-4 h-4 block"></i>
+          </span>
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex items-center justify-between gap-2 min-h-[18px]">
+              <button type="button" onclick="openLimitAlertPopup('max', '${a.cat.id}')" class="min-w-0 flex-1 text-left focus:outline-none">
+                <span class="block text-sm font-semibold text-primary truncate leading-none">${esc(a.cat.name)}</span>
+              </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-[11px] font-mono tabular-nums font-medium text-rose-500 whitespace-nowrap leading-none">${esc(fmtHr(a.actualMin))} / ${a.cat.upperH || 0}h max</span>
+                <button type="button" onclick="event.stopPropagation(); dismissMaxBanner('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 inline-flex items-center justify-center transition-colors">
+                  <i data-lucide="x" class="w-3.5 h-3.5 block"></i>
+                </button>
+              </div>
+            </div>
+            <div onclick="openLimitAlertPopup('max', '${a.cat.id}')" class="cursor-pointer space-y-0.5">
+              <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || 'Weekly limit reached.')}</p>
+              ${a.mediaUrl ? `<div class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 pt-0.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></div>` : ''}
+            </div>
           </div>
         </div>
       `).join('');
       const inactiveHtml = inactiveAlerts.map((a) => `
-        <div class="limit-alert-card limit-alert-card-warn px-3.5 py-2.5 space-y-0.5">
-          <div class="flex items-center justify-between gap-2.5 min-h-[20px]">
-            <button type="button" onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="flex items-center gap-2 min-w-0 flex-1 text-left focus:outline-none">
-              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500 shrink-0"></i>
-              <span class="text-sm font-semibold text-primary truncate leading-tight">${esc(a.cat.name)}</span>
-            </button>
-            <div class="flex items-center gap-1.5 shrink-0">
-              <span class="text-[11px] font-mono tabular-nums font-medium text-amber-500 whitespace-nowrap leading-none">${a.neverLogged ? 'No logs yet' : `${a.daysSince}d inactive`}</span>
-              <button type="button" onclick="event.stopPropagation(); dismissInactiveAlert('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 flex items-center justify-center transition-colors">
-                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+        <div class="limit-alert-card limit-alert-card-warn px-3.5 py-2.5 flex items-center gap-3">
+          <span class="w-4 h-4 inline-flex items-center justify-center shrink-0 text-amber-500">
+            <i data-lucide="alert-triangle" class="w-4 h-4 block"></i>
+          </span>
+          <div class="min-w-0 flex-1 space-y-0.5">
+            <div class="flex items-center justify-between gap-2 min-h-[18px]">
+              <button type="button" onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="min-w-0 flex-1 text-left focus:outline-none">
+                <span class="block text-sm font-semibold text-primary truncate leading-none">${esc(a.cat.name)}</span>
               </button>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <span class="text-[11px] font-mono tabular-nums font-medium text-amber-500 whitespace-nowrap leading-none">${a.neverLogged ? 'No logs yet' : `${a.daysSince}d inactive`}</span>
+                <button type="button" onclick="event.stopPropagation(); dismissInactiveAlert('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 inline-flex items-center justify-center transition-colors">
+                  <i data-lucide="x" class="w-3.5 h-3.5 block"></i>
+                </button>
+              </div>
             </div>
-          </div>
-          <div onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="pl-6 pr-1 cursor-pointer">
-            <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || (a.neverLogged ? 'This focus category has not been logged yet.' : `No time logged in ${a.threshold} days.`))}</p>
-          </div>
-          <div class="flex flex-wrap items-center gap-2 pl-6 pt-1.5">
-            <button type="button" onclick="event.stopPropagation(); openLogTimeModal(30, '${a.cat.id}')" class="min-h-[28px] px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold whitespace-nowrap">Log Time</button>
-            ${a.mediaUrl ? `<button type="button" onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="inline-flex items-center gap-1 min-h-[28px] px-2.5 rounded-lg app-subtle text-[11px] font-semibold text-amber-500 whitespace-nowrap"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></button>` : ''}
+            <div onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="cursor-pointer">
+              <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || (a.neverLogged ? 'This focus category has not been logged yet.' : `No time logged in ${a.threshold} days.`))}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-1.5">
+              <button type="button" onclick="event.stopPropagation(); openLogTimeModal(30, '${a.cat.id}')" class="min-h-[28px] px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold whitespace-nowrap">Log Time</button>
+              ${a.mediaUrl ? `<button type="button" onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="inline-flex items-center gap-1 min-h-[28px] px-2.5 rounded-lg app-subtle text-[11px] font-semibold text-amber-500 whitespace-nowrap"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></button>` : ''}
+            </div>
           </div>
         </div>
       `).join('');
-      const allBannerHtml = maxHtml + inactiveHtml;
+      const allBannerHtml = dailyHtml + maxHtml + inactiveHtml;
       if (allBannerHtml) {
         bannersWrap.classList.remove('hidden');
         bannersWrap.innerHTML = allBannerHtml;
@@ -6411,7 +6611,23 @@
     }
     if (countEl) countEl.textContent = String(filtered.length);
 
-    document.getElementById('earned-breaks-list').innerHTML = filtered.length ? filtered.map((b) => {
+    const pauseInfo = getActiveBreakPause();
+    const pauseBannerHtml = isUpcoming && pauseInfo ? `
+      <div class="limit-alert-card limit-alert-card-danger px-3.5 py-2.5 mb-2.5 flex items-center gap-3">
+        <span class="w-4 h-4 inline-flex items-center justify-center shrink-0 text-rose-500">
+          <i data-lucide="pause-circle" class="w-4 h-4 block"></i>
+        </span>
+        <div class="min-w-0 flex-1 space-y-0.5">
+          <div class="flex items-center justify-between gap-2 min-h-[18px]">
+            <span class="text-sm font-semibold text-primary truncate leading-none">Breaks paused</span>
+            <span class="text-[11px] font-mono font-medium text-rose-500 whitespace-nowrap leading-none">Resets tomorrow</span>
+          </div>
+          <p class="text-xs text-secondary leading-snug break-words">${esc(pauseInfo.summary)}. Claiming breaks unlocks automatically tomorrow.</p>
+        </div>
+      </div>
+    ` : '';
+
+    document.getElementById('earned-breaks-list').innerHTML = pauseBannerHtml + (filtered.length ? filtered.map((b) => {
       const members = state.tasks.filter((t) => taskInBucket(t, b.id));
       const done = members.filter((t) => t.completed).length;
       const left = members.length - done;
@@ -6425,7 +6641,7 @@
         ? `${fmtMin(b.actualBreakMinutes)}`
         : `${fmtMin(b.breakMinutes)}`;
       const subtitleText = isUpcoming
-        ? [hasCustomGroup ? b.name : '', members.length ? (b.unlocked ? 'Ready to claim' : `${left} task${left === 1 ? '' : 's'} left`) : ''].filter(Boolean).join(' · ')
+        ? [hasCustomGroup ? b.name : '', members.length ? (b.unlocked ? (pauseInfo ? 'Paused until tomorrow' : 'Ready to claim') : `${left} task${left === 1 ? '' : 's'} left`) : ''].filter(Boolean).join(' · ')
         : [claimedDateLabel ? `Claimed · ${claimedDateLabel}` : 'Claimed', hasActualDiff ? `${fmtMin(b.breakMinutes)} allotted` : ''].filter(Boolean).join(' · ');
       const tasksHtml = isUpcoming
         ? (members.length ? `<div class="space-y-1.5 pt-1">${members.map((m) => `
@@ -6447,26 +6663,27 @@
                 <span class="text-sm font-bold break-words leading-snug text-primary">${esc(b.breakName)}</span>
                 <span class="text-xs font-mono text-muted shrink-0">${esc(durLabel)}</span>
               </div>
-              ${subtitleText ? `<div class="text-xs ${isUpcoming ? (b.unlocked ? 'text-emerald-500 font-semibold' : 'text-muted') : 'text-emerald-500 font-medium'} mt-0.5 break-words">${esc(subtitleText)}</div>` : ''}
+              ${subtitleText ? `<div class="text-xs ${isUpcoming ? (b.unlocked ? (pauseInfo ? 'text-rose-500 font-medium' : 'text-emerald-500 font-semibold') : 'text-muted') : 'text-emerald-500 font-medium'} mt-0.5 break-words">${esc(subtitleText)}</div>` : ''}
             </div>
             <div class="flex items-center gap-0.5 shrink-0">
               <button type="button" onclick="openEditBucketModal('${b.id}')" aria-label="Edit break" title="Edit" class="min-h-[32px] min-w-[32px] rounded-lg text-muted hover:text-primary flex items-center justify-center"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
               <button type="button" onclick="deleteBucket('${b.id}')" aria-label="Delete reward" title="Delete" class="min-h-[32px] min-w-[32px] rounded-lg text-muted hover:text-rose-500 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
             </div>
           </div>
-          ${isUpcoming ? `<div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--bg-surface);"><div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${b.unlocked ? '#10b981' : 'var(--accent)'};"></div></div>` : ''}
+          ${isUpcoming ? `<div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--bg-surface);"><div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${b.unlocked ? (pauseInfo ? '#f43f5e' : '#10b981') : 'var(--accent)'};"></div></div>` : ''}
           ${tasksHtml}
           ${isUpcoming ? `
             <div class="flex flex-wrap items-center gap-2 pt-2.5 border-t app-divider">
               <button type="button" onclick="openAssignTasksToBucketModal('${b.id}')" class="min-h-[36px] px-3 rounded-lg text-xs font-semibold text-accent hover:opacity-85 whitespace-nowrap" style="background: var(--bg-surface);">+ Tasks</button>
-              ${b.unlocked ? `
-                <button type="button" onclick="openLogBreakModal('${b.id}')" class="min-h-[36px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">Claim Break</button>
-              ` : ''}
+              ${b.unlocked ? (pauseInfo
+                ? `<button type="button" disabled class="min-h-[36px] px-3.5 rounded-lg text-xs font-semibold text-muted opacity-65 cursor-not-allowed whitespace-nowrap" style="background: var(--bg-surface);">Paused until tomorrow</button>`
+                : `<button type="button" onclick="openLogBreakModal('${b.id}')" class="min-h-[36px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">Claim Break</button>`)
+              : ''}
             </div>
           ` : ''}
         </div>
       `;
-    }).join('') : `<div class="py-8 text-center">${emptyStateSvg()}<p class="text-xs text-muted">${isUpcoming ? 'Add a break reward to link tasks and earn it' : 'No claimed breaks yet'}</p></div>`;
+    }).join('') : `<div class="py-8 text-center">${emptyStateSvg()}<p class="text-xs text-muted">${isUpcoming ? 'Add a break reward to link tasks and earn it' : 'No claimed breaks yet'}</p></div>`);
 
     const timeTabsWrap = document.getElementById('reward-time-tabs');
     if (timeTabsWrap) {
@@ -6999,7 +7216,7 @@
     setPlanNewCatType, updatePlanNewCatHint, togglePlanNewCatRow, createPlanInlineCategory,
     toggleRestDay, togglePlanImportant, openCatLimitNotesModal, saveCatLimitNotes,
     addCatAlertMsgRow, clearCatAlertMsgRow, removeCatAlertMsgRow, updateCatAlertUrlHint, openLimitAlertPopup,
-    dismissMaxBanner, dismissInactiveAlert, openEndOfWeekAlertModal, openAddStepFor,
+    dismissDailyBanner, dismissMaxBanner, dismissInactiveAlert, openEndOfWeekAlertModal, openAddStepFor,
     openDailyGoalModal, handleSaveDailyGoal, setDailyFocusTarget, dismissEndOfDayAlert,
     openEditTaskModal, pickEditTaskCat, toggleEditTaskImportant, handleSaveTaskEdit,
     addEditTaskStep, updateEditTaskStepText, removeEditTaskStep,

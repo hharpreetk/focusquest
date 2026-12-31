@@ -466,6 +466,40 @@
       box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.42);
     }
 
+    .app-checkbox {
+      appearance: none;
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 6px;
+      background-color: var(--bg-subtle);
+      border: 1.5px solid var(--border-hairline);
+      display: inline-grid;
+      place-content: center;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .app-checkbox::before {
+      content: "";
+      width: 10px;
+      height: 10px;
+      transform: scale(0);
+      transition: transform 120ms ease-in-out;
+      background-color: #ffffff;
+      clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+    }
+    .app-checkbox:checked {
+      background-color: var(--accent);
+      border-color: var(--accent);
+    }
+    .app-checkbox:checked::before {
+      transform: scale(1);
+    }
+    .app-checkbox:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
     @keyframes spin-slow {
       from { transform: rotate(0deg); }
       to { transform: rotate(360deg); }
@@ -1079,6 +1113,6 @@
   </div>
 
   <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportJson(event)" />
-  <script src="./app.js?v=50"></script>
+  <script src="./app.js?v=52"></script>
 </body>
 </html>
