@@ -281,6 +281,8 @@
       planDate: today,
       statsGran: 'daily',
       statsIncludeBalance: true,
+      statsFocusOnly: false,
+      hiddenStats: {},
       chartCatFilter: 'all',
       heatmapFilter: 'focus',
       rewardFilter: 'available',
@@ -303,9 +305,11 @@
       trackedTargets: {},
       trackedPeriods: {},
       tagDefs: [],
+      dismissedTagSuggestions: [],
       trackedTags: [],
       trackedTagPeriods: {},
-      motivationMessages: ['If you want to get ahead, you can at least work as hard as them.'],
+      motivationMessages: [],
+      legacyQuoteRemoved: true,
       motivationDisabledMsgs: [],
       motivationMedia: [],
       motivationSchedule: 'daily',
@@ -453,6 +457,7 @@
         const base = createDefaultState();
         const merged = { ...base, ...parsed, timer: { ...base.timer, ...(parsed.timer || {}) } };
         if (!Array.isArray(merged.categories) || merged.categories.length === 0) merged.categories = base.categories;
+        merged.categories = merged.categories.map((c) => ({ ...c, type: c && c.type === 'balance' ? 'balance' : (c && c.type === 'obligation' ? 'obligation' : 'focus') }));
         if (!Array.isArray(merged.tasks)) merged.tasks = [];
         if (!Array.isArray(merged.archivedTasks)) merged.archivedTasks = [];
         if (!Array.isArray(merged.buckets)) merged.buckets = [];
@@ -477,10 +482,14 @@
         if (!merged.trackedTargets || typeof merged.trackedTargets !== 'object') merged.trackedTargets = {};
         if (!merged.trackedPeriods || typeof merged.trackedPeriods !== 'object') merged.trackedPeriods = {};
         if (!Array.isArray(merged.tagDefs)) merged.tagDefs = [];
+        if (!Array.isArray(merged.dismissedTagSuggestions)) merged.dismissedTagSuggestions = [];
         if (!Array.isArray(merged.trackedTags)) merged.trackedTags = [];
         if (!merged.trackedTagPeriods || typeof merged.trackedTagPeriods !== 'object') merged.trackedTagPeriods = {};
-        if (!Array.isArray(merged.motivationMessages) || !merged.motivationMessages.length) {
-          merged.motivationMessages = ['If you want to get ahead, you can at least work as hard as them.'];
+        if (!Array.isArray(merged.motivationMessages)) merged.motivationMessages = [];
+        if (!parsed.legacyQuoteRemoved) {
+          const legacyQuote = 'If you want to get ahead, you can at least work as hard as them.';
+          merged.motivationMessages = merged.motivationMessages.filter((m) => String(m || '').trim() !== legacyQuote);
+          merged.legacyQuoteRemoved = true;
         }
         if (!Array.isArray(merged.motivationDisabledMsgs)) merged.motivationDisabledMsgs = [];
         if (!Array.isArray(merged.motivationMedia)) merged.motivationMedia = [];
@@ -497,7 +506,9 @@
         delete merged.motivationAudioName;
         if (typeof merged.lastMotivationAt !== 'number' || Number.isNaN(merged.lastMotivationAt)) merged.lastMotivationAt = 0;
         if (typeof merged.lastMotivationDate !== 'string') merged.lastMotivationDate = '';
-        if (typeof merged.statsIncludeBalance !== 'boolean') merged.statsIncludeBalance = true;
+        if (typeof merged.statsFocusOnly !== 'boolean') merged.statsFocusOnly = false;
+        merged.statsIncludeBalance = !merged.statsFocusOnly;
+        if (!merged.hiddenStats || typeof merged.hiddenStats !== 'object') merged.hiddenStats = {};
         if (typeof merged.timeZone !== 'string' || (merged.timeZone && !isValidTimeZone(merged.timeZone))) merged.timeZone = '';
         if (typeof merged.chartCatFilter !== 'string') merged.chartCatFilter = 'all';
         if (typeof merged.isDemo !== 'boolean') merged.isDemo = false;
@@ -560,6 +571,7 @@
   let planCatId = '';
   let planBucketIds = [];
   let editTaskBucketIds = [];
+  let editTaskSteps = [];
   let planShowNewCat = false;
   let planImportant = false;
   let editTaskImportant = false;
@@ -958,12 +970,14 @@
     if (closeBtn) closeBtn.classList.toggle('hidden', lockMs > 0);
 
     const card = document.getElementById('modal-card');
-    card.classList.remove('anim-pop-in', 'modal-celebrate', 'modal-log', 'modal-nudge', 'modal-warn');
+    card.classList.remove('anim-pop-in', 'modal-celebrate', 'modal-log', 'modal-nudge', 'modal-warn', 'limit-modal-ring-danger', 'limit-modal-ring-warn');
     void card.offsetWidth;
     if (variant === 'celebrate') card.classList.add('modal-celebrate');
     else if (variant === 'log') card.classList.add('modal-log');
     else if (variant === 'nudge') card.classList.add('modal-nudge');
     else if (variant === 'warn') card.classList.add('modal-warn');
+    else if (variant === 'alert-danger') card.classList.add('anim-pop-in', 'limit-modal-ring-danger');
+    else if (variant === 'alert-warn') card.classList.add('anim-pop-in', 'limit-modal-ring-warn');
     else card.classList.add('anim-pop-in');
 
     document.getElementById('modal-body').innerHTML = html;
@@ -1009,15 +1023,15 @@
   }
 
   function getFocusCats() {
-    return state.categories.filter((c) => c.type === 'focus');
+    return state.categories.filter((c) => normalizeCatType(c.type) === 'focus');
   }
 
   function getBalanceCats() {
-    return state.categories.filter((c) => c.type === 'balance');
+    return state.categories.filter((c) => normalizeCatType(c.type) === 'balance');
   }
 
   function getObligationCats() {
-    return state.categories.filter((c) => c.type === 'obligation');
+    return state.categories.filter((c) => normalizeCatType(c.type) === 'obligation');
   }
 
   function touchRecentCategory(catId) {
@@ -1662,9 +1676,8 @@
           <p class="text-sm font-mono tabular-nums text-secondary mt-1">${subLabel}</p>
           ${extraHtml}
         </div>
-        <div class="flex flex-col sm:flex-row gap-2">
-          <button type="button" onclick="startBreakFromBucket('${bucket.id}')" class="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Start Timer</button>
-          <button type="button" onclick="openLogBreakModal('${bucket.id}')" class="flex-1 min-h-[44px] rounded-xl app-subtle text-primary text-sm font-semibold hover:opacity-90">Log Break</button>
+        <div class="flex gap-2">
+          <button type="button" onclick="openLogBreakModal('${bucket.id}')" class="flex-1 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold">Log Break</button>
         </div>
         <button type="button" onclick="closeModal()" class="text-xs font-semibold text-muted hover:text-primary">Later</button>
       </div>
@@ -1982,6 +1995,15 @@
     renderRewards();
   }
 
+  function deleteBreakPresetByName(rawName) {
+    const key = String(rawName || '').trim().toLowerCase();
+    if (!key) return;
+    state.breakPresets = (state.breakPresets || []).filter((p) => String(p?.name || '').trim().toLowerCase() !== key);
+    saveState();
+    AudioFX.click();
+    renderRewards();
+  }
+
   // ==================== DRAG & DROP HANDLERS ====================
   function onTaskDragStart(e, taskId) {
     draggedTaskId = taskId;
@@ -2120,30 +2142,115 @@
     return d === 0 || d === 6; // Saturday or Sunday
   }
 
+  const activeAlertPickedMsgs = {};
+
+  function getCatAlertMessages(cat, kind) {
+    if (!cat) return [];
+    const arrField = kind === 'max' ? 'maxMsgs' : 'minMsgs';
+    const strField = kind === 'max' ? 'maxMsg' : 'minMsg';
+    if (Array.isArray(cat[arrField])) {
+      return cat[arrField].map((m) => String(m || '').trim()).filter(Boolean);
+    }
+    const legacy = String(cat[strField] || '').trim();
+    return legacy ? [legacy] : [];
+  }
+
+  function pickSessionAlertMsg(cat, kind) {
+    const list = getCatAlertMessages(cat, kind);
+    if (!list.length) return '';
+    const key = `${getTodayKey(0)}_${cat.id}_${kind}`;
+    const cached = activeAlertPickedMsgs[key];
+    if (cached && list.includes(cached)) return cached;
+    const picked = list[Math.floor(Math.random() * list.length)];
+    activeAlertPickedMsgs[key] = picked;
+    return picked;
+  }
+
+  function catHasCustomAlerts(cat) {
+    if (!cat) return false;
+    return getCatAlertMessages(cat, 'max').length > 0
+      || getCatAlertMessages(cat, 'min').length > 0
+      || Boolean((cat.maxMediaUrl || '').trim() || (cat.minMediaUrl || '').trim())
+      || (normalizeCatType(cat.type) === 'focus' && cat.inactiveDays !== undefined && Number(cat.inactiveDays) !== 7);
+  }
+
   function evalLimits() {
     const totals = weeklyMinutesByCat();
+    const d = parseDateKey(getTodayKey(0)).getDay();
+    const dow = d === 0 ? 7 : d;
+    const weekProgress = dow / 7;
+
     return state.categories.map((c) => {
       const actualMin = totals[c.id] || 0;
       const actualH = actualMin / 60;
       const upper = Number(c.upperH) || 0;
       const lower = Number(c.lowerH) || 0;
-      const isBalance = c.type === 'balance';
-      let status = 'ok';
+      const target = Number(c.targetH) || 0;
+      const hasAnyLimit = target > 0 || lower > 0 || upper > 0;
+      let status = 'none';
+      let statusLabel = '';
+      let denomH = 0;
+      let paceText = '';
       let msg = '';
       let customNote = '';
-      if (isBalance && upper > 0 && actualH > upper) {
-        status = 'exceeded';
-        msg = `${c.name} over ${upper}h max (${fmtHr(actualMin)})`;
-        customNote = (c.maxMsg || '').trim();
-      } else if (isBalance && upper > 0 && actualH >= upper * 0.85) {
-        status = 'approaching';
-        msg = `${c.name} near ${upper}h max (${fmtHr(actualMin)})`;
-      } else if (lower > 0 && actualH < lower) {
-        status = 'below';
-        msg = `${c.name}: ${fmtHr(actualMin)} logged of ${lower}h min`;
-        customNote = (c.minMsg || '').trim();
+      let mediaUrl = '';
+
+      if (hasAnyLimit) {
+        if (upper > 0 && actualH > upper) {
+          status = 'exceeded';
+          statusLabel = 'Over limit';
+          denomH = upper;
+          paceText = `${fmtHr(actualMin)} / ${upper}h max`;
+          msg = `${c.name} over ${upper}h max (${fmtHr(actualMin)})`;
+          customNote = pickSessionAlertMsg(c, 'max');
+          mediaUrl = (c.maxMediaUrl || '').trim();
+        } else if (upper > 0 && actualH >= upper * 0.8) {
+          status = 'approaching';
+          statusLabel = 'Near limit';
+          denomH = upper;
+          paceText = `${fmtHr(actualMin)} / ${upper}h max`;
+          msg = `${c.name} near ${upper}h max (${fmtHr(actualMin)})`;
+          mediaUrl = (c.maxMediaUrl || '').trim();
+        } else if (lower > 0 && actualH < lower) {
+          status = 'below';
+          statusLabel = 'Below min';
+          denomH = lower;
+          paceText = `${fmtHr(actualMin)} / ${lower}h min`;
+          msg = `${c.name}: ${fmtHr(actualMin)} logged of ${lower}h min`;
+          customNote = pickSessionAlertMsg(c, 'min');
+          mediaUrl = (c.minMediaUrl || '').trim();
+        } else if (target > 0) {
+          denomH = target;
+          paceText = `${fmtHr(actualMin)} / ${target}h goal`;
+          if (actualH >= target) {
+            status = 'met';
+            statusLabel = 'Target met';
+          } else if (actualH >= target * weekProgress * 0.85) {
+            status = 'ok';
+            statusLabel = 'On track';
+          } else {
+            status = 'behind';
+            statusLabel = 'Behind pace';
+          }
+        } else if (lower > 0 && upper > 0) {
+          status = 'ok';
+          statusLabel = 'In range';
+          denomH = upper;
+          paceText = `${fmtHr(actualMin)} / ${lower}–${upper}h`;
+        } else if (lower > 0) {
+          status = 'met';
+          statusLabel = 'Min met';
+          denomH = lower;
+          paceText = `${fmtHr(actualMin)} / ${lower}h min`;
+        } else if (upper > 0) {
+          status = 'ok';
+          statusLabel = 'Under limit';
+          denomH = upper;
+          paceText = `${fmtHr(actualMin)} / ${upper}h max`;
+        }
       }
-      return { cat: c, actualMin, actualH, status, msg, customNote };
+
+      return { cat: c, actualMin, actualH, upper, lower, target, hasAnyLimit, status, statusLabel, denomH, paceText, msg, customNote, mediaUrl };
     });
   }
 
@@ -2156,43 +2263,226 @@
     return weeks.size > 1;
   }
 
+  function catAlertMsgRowHtml(kind, value = '', showRemove = false) {
+    const placeholder = kind === 'max' ? 'Write a reminder when over max...' : 'Write a motivational reminder...';
+    return `
+      <div class="space-y-1" data-alert-msg-row="${kind}">
+        <textarea data-alert-msg-inp="${kind}" rows="2" maxlength="500" placeholder="${placeholder}" class="app-input block w-full p-2.5 rounded-xl text-xs leading-relaxed resize-y">${esc(value)}</textarea>
+        <div class="flex items-center justify-end gap-3 px-0.5">
+          <button type="button" onclick="clearCatAlertMsgRow(this)" class="text-[11px] font-medium text-muted hover:text-primary transition-colors">Clear</button>
+          ${showRemove ? `<button type="button" onclick="removeCatAlertMsgRow(this)" class="text-[11px] font-medium text-muted hover:text-rose-500 transition-colors">Remove</button>` : ''}
+        </div>
+      </div>
+    `;
+  }
+
+  function addCatAlertMsgRow(kind) {
+    const wrap = document.getElementById(`cat-${kind}-msgs-list`);
+    if (!wrap) return;
+    const count = wrap.querySelectorAll('[data-alert-msg-row]').length;
+    wrap.insertAdjacentHTML('beforeend', catAlertMsgRowHtml(kind, '', count > 0));
+    refreshIcons();
+    const inputs = wrap.querySelectorAll(`textarea[data-alert-msg-inp="${kind}"]`);
+    if (inputs.length) inputs[inputs.length - 1].focus();
+    AudioFX.click();
+  }
+
+  function clearCatAlertMsgRow(btn) {
+    const row = btn.closest('[data-alert-msg-row]');
+    if (!row) return;
+    const ta = row.querySelector('textarea');
+    if (ta) {
+      ta.value = '';
+      ta.focus();
+    }
+    AudioFX.click();
+  }
+
+  function removeCatAlertMsgRow(btn) {
+    const row = btn.closest('[data-alert-msg-row]');
+    if (!row) return;
+    const parent = row.parentElement;
+    if (parent && parent.querySelectorAll('[data-alert-msg-row]').length <= 1) {
+      const ta = row.querySelector('textarea');
+      if (ta) ta.value = '';
+      return;
+    }
+    row.remove();
+    AudioFX.click();
+  }
+
+  function updateCatAlertUrlHint(kind, val) {
+    const hint = document.getElementById(`cat-${kind}-media-hint`);
+    if (!hint) return;
+    const raw = String(val || '').trim();
+    if (!raw) {
+      hint.textContent = 'Optional YouTube, SoundCloud, or Spotify link';
+      hint.className = 'block text-[10px] text-muted';
+      return;
+    }
+    const parsed = parseMotivationMediaUrl(raw);
+    if (parsed) {
+      hint.textContent = parsed.needsResolve
+        ? `Detected ${parsed.label} · expands on save`
+        : `Detected ${parsed.label}`;
+      hint.className = 'block text-[10px] text-emerald-500 font-medium';
+    } else {
+      hint.textContent = 'Paste a valid YouTube, SoundCloud, or Spotify link';
+      hint.className = 'block text-[10px] text-rose-500';
+    }
+  }
+
   function openCatLimitNotesModal(catId) {
     const c = state.categories.find((x) => x.id === catId);
     if (!c) return;
     AudioFX.click();
+    const maxList = getCatAlertMessages(c, 'max');
+    const minList = getCatAlertMessages(c, 'min');
+    const isFocus = normalizeCatType(c.type) === 'focus';
+    const inactiveVal = c.inactiveDays !== undefined ? Number(c.inactiveDays) : 7;
+
     openModal(`
       <form onsubmit="saveCatLimitNotes(event, '${c.id}')" class="space-y-4">
         <div class="flex items-center gap-2 pr-8">
           <span class="w-3 h-3 rounded-full shrink-0" style="background:${c.color}"></span>
           <h3 class="text-lg font-bold truncate">${esc(c.name)} Alert Notes</h3>
         </div>
-        <label class="block space-y-1">
-          <span class="block text-xs font-semibold text-muted">When over max (${c.upperH || 0}h)${c.type !== 'balance' ? ' · Balance categories only' : ''}</span>
-          <input id="cat-max-msg-inp" type="text" maxlength="100" value="${esc(c.maxMsg || '')}" placeholder="Optional custom message" class="app-input w-full min-h-[40px] px-3 rounded-xl text-xs" />
-        </label>
-        <label class="block space-y-1">
-          <span class="block text-xs font-semibold text-muted">When below min at week end (${c.lowerH || 0}h)</span>
-          <input id="cat-min-msg-inp" type="text" maxlength="100" value="${esc(c.minMsg || '')}" placeholder="Optional custom message" class="app-input w-full min-h-[40px] px-3 rounded-xl text-xs" />
-        </label>
-        <div class="flex gap-2">
-          <button type="submit" class="flex-1 min-h-[42px] rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Save</button>
+        <p class="text-[11px] text-muted leading-snug -mt-2">If you add multiple messages, one is picked at random when the alert shows.</p>
+
+        <div class="space-y-2 pt-1 border-t app-divider">
+          <div class="flex items-center justify-between gap-2 pt-2">
+            <span class="text-xs font-semibold text-primary">Over max alert (${c.upperH || 0}h)</span>
+            <button type="button" onclick="addCatAlertMsgRow('max')" class="min-h-[28px] px-2.5 rounded-lg app-subtle text-[11px] font-semibold text-accent hover:opacity-85 flex items-center gap-1 whitespace-nowrap">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+              <span>Add message</span>
+            </button>
+          </div>
+          <div id="cat-max-msgs-list" class="space-y-2.5">
+            ${(maxList.length ? maxList : ['']).map((m, idx) => catAlertMsgRowHtml('max', m, idx > 0)).join('')}
+          </div>
+          <label class="block space-y-1 pt-0.5">
+            <span class="block text-[11px] font-semibold text-muted">Video or audio link (optional)</span>
+            <input id="cat-max-media-inp" type="text" value="${esc(c.maxMediaUrl || '')}" oninput="updateCatAlertUrlHint('max', this.value)" placeholder="Paste YouTube, SoundCloud, or Spotify link" class="app-input w-full min-h-[36px] px-3 rounded-xl text-xs" />
+            <span id="cat-max-media-hint" class="block text-[10px] text-muted">Optional YouTube, SoundCloud, or Spotify link</span>
+          </label>
+        </div>
+
+        <div class="space-y-2 pt-1 border-t app-divider">
+          <div class="flex items-center justify-between gap-2 pt-2">
+            <span class="text-xs font-semibold text-primary">Below min${isFocus ? ' / inactive' : ''} alert (${c.lowerH || 0}h)</span>
+            <button type="button" onclick="addCatAlertMsgRow('min')" class="min-h-[28px] px-2.5 rounded-lg app-subtle text-[11px] font-semibold text-accent hover:opacity-85 flex items-center gap-1 whitespace-nowrap">
+              <i data-lucide="plus" class="w-3 h-3"></i>
+              <span>Add message</span>
+            </button>
+          </div>
+          <div id="cat-min-msgs-list" class="space-y-2.5">
+            ${(minList.length ? minList : ['']).map((m, idx) => catAlertMsgRowHtml('min', m, idx > 0)).join('')}
+          </div>
+          <label class="block space-y-1 pt-0.5">
+            <span class="block text-[11px] font-semibold text-muted">Video or audio link (optional)</span>
+            <input id="cat-min-media-inp" type="text" value="${esc(c.minMediaUrl || '')}" oninput="updateCatAlertUrlHint('min', this.value)" placeholder="Paste YouTube, SoundCloud, or Spotify link" class="app-input w-full min-h-[36px] px-3 rounded-xl text-xs" />
+            <span id="cat-min-media-hint" class="block text-[10px] text-muted">Optional YouTube, SoundCloud, or Spotify link</span>
+          </label>
+        </div>
+
+        ${isFocus ? `
+          <div class="pt-2 border-t app-divider flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold text-primary">Inactive alert after (days)</div>
+              <div class="text-[10px] text-muted leading-snug">Shows your min alert if unlogged for X days · 0 turns it off</div>
+            </div>
+            <input id="cat-inactive-days-inp" type="number" min="0" max="90" value="${inactiveVal}" class="app-input w-20 min-h-[36px] px-2 rounded-xl text-xs font-mono text-center shrink-0" />
+          </div>
+        ` : ''}
+
+        <div class="flex gap-2 pt-1">
+          <button type="submit" id="cat-alert-save-btn" class="flex-1 min-h-[42px] rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Save</button>
           <button type="button" onclick="closeModal()" class="min-h-[42px] px-4 rounded-xl app-subtle text-xs font-semibold text-secondary">Cancel</button>
         </div>
       </form>
     `);
+    if (c.maxMediaUrl) updateCatAlertUrlHint('max', c.maxMediaUrl);
+    if (c.minMediaUrl) updateCatAlertUrlHint('min', c.minMediaUrl);
+  }
+
+  async function resolveAlertMediaUrl(raw) {
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return { ok: true, url: '' };
+    const parsed = parseMotivationMediaUrl(trimmed);
+    if (!parsed) return { ok: false, url: '' };
+    if (parsed.needsResolve) {
+      try {
+        const res = await fetch(`/api/resolve-soundcloud?url=${encodeURIComponent(parsed.safeUrl)}`);
+        if (res.ok) {
+          const data = await res.json();
+          const resolved = data && data.url ? parseMotivationMediaUrl(data.url) : null;
+          if (resolved) return { ok: true, url: resolved.safeUrl };
+        }
+      } catch (_) {}
+    }
+    return { ok: true, url: parsed.safeUrl };
   }
 
   function saveCatLimitNotes(e, catId) {
     e.preventDefault();
     const c = state.categories.find((x) => x.id === catId);
     if (!c) return;
-    c.maxMsg = (document.getElementById('cat-max-msg-inp')?.value || '').trim();
-    c.minMsg = (document.getElementById('cat-min-msg-inp')?.value || '').trim();
-    saveState();
-    closeModal();
-    AudioFX.click();
-    renderAll();
-    showToast(`${c.name} alert notes saved`, '', null, 1800);
+    const maxRaw = (document.getElementById('cat-max-media-inp')?.value || '').trim();
+    const minRaw = (document.getElementById('cat-min-media-inp')?.value || '').trim();
+    const maxCheck = maxRaw ? parseMotivationMediaUrl(maxRaw) : null;
+    const minCheck = minRaw ? parseMotivationMediaUrl(minRaw) : null;
+    if (maxRaw && !maxCheck) {
+      AudioFX.warn();
+      updateCatAlertUrlHint('max', maxRaw);
+      showToast('Check your over-max video/audio link', '', null, 2200, 'warn');
+      return;
+    }
+    if (minRaw && !minCheck) {
+      AudioFX.warn();
+      updateCatAlertUrlHint('min', minRaw);
+      showToast('Check your below-min video/audio link', '', null, 2200, 'warn');
+      return;
+    }
+
+    const collectMsgs = (kind) => Array.from(document.querySelectorAll(`textarea[data-alert-msg-inp="${kind}"]`))
+      .map((el) => (el.value || '').trim())
+      .filter(Boolean);
+    const maxMsgs = collectMsgs('max');
+    const minMsgs = collectMsgs('min');
+
+    const commit = (resolvedMaxUrl, resolvedMinUrl) => {
+      c.maxMsgs = maxMsgs;
+      c.minMsgs = minMsgs;
+      c.maxMsg = maxMsgs[0] || '';
+      c.minMsg = minMsgs[0] || '';
+      c.maxMediaUrl = resolvedMaxUrl || '';
+      c.minMediaUrl = resolvedMinUrl || '';
+      if (normalizeCatType(c.type) === 'focus') {
+        const daysEl = document.getElementById('cat-inactive-days-inp');
+        if (daysEl) c.inactiveDays = Math.max(0, Math.min(90, parseInt(daysEl.value, 10) || 0));
+      }
+      // Clear cached random picks so newly saved messages appear immediately
+      const today = getTodayKey(0);
+      delete activeAlertPickedMsgs[`${today}_${c.id}_max`];
+      delete activeAlertPickedMsgs[`${today}_${c.id}_min`];
+      saveState();
+      closeModal();
+      AudioFX.click();
+      renderAll();
+      showToast(`${c.name} alert notes saved`, '', null, 1800, 'success');
+    };
+
+    if ((maxCheck && maxCheck.needsResolve) || (minCheck && minCheck.needsResolve)) {
+      const btn = document.getElementById('cat-alert-save-btn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Checking link...'; }
+      Promise.all([resolveAlertMediaUrl(maxRaw), resolveAlertMediaUrl(minRaw)]).then(([rMax, rMin]) => {
+        if (btn) { btn.disabled = false; btn.textContent = 'Save'; }
+        commit(rMax.url, rMin.url);
+      });
+      return;
+    }
+
+    commit(maxCheck ? maxCheck.safeUrl : '', minCheck ? minCheck.safeUrl : '');
   }
 
   function dismissMaxBanner(catId) {
@@ -2206,11 +2496,10 @@
 
   function getInactiveFocusAlerts() {
     const today = getTodayKey(0);
-    const weekAgoKey = getTodayKey(-7);
-    const hasWeekHistory = state.logs.some((l) => l.date && l.date <= weekAgoKey);
-    if (!hasWeekHistory) return [];
     const todayMs = parseDateKey(today).getTime();
     return getFocusCats().map((cat) => {
+      const threshold = cat.inactiveDays !== undefined ? Number(cat.inactiveDays) : 7;
+      if (threshold <= 0) return null;
       let lastDate = '';
       state.logs.forEach((l) => {
         if (l.categoryId === cat.id && l.minutes > 0 && l.date && l.date > lastDate) {
@@ -2218,10 +2507,27 @@
         }
       });
       if (!lastDate) {
-        return { cat, daysSince: null, neverLogged: true };
+        const cutoffKey = getTodayKey(-threshold);
+        const hasHistory = state.logs.some((l) => l.date && l.date <= cutoffKey);
+        if (!hasHistory) return null;
+        return {
+          cat,
+          daysSince: null,
+          threshold,
+          neverLogged: true,
+          customNote: pickSessionAlertMsg(cat, 'min'),
+          mediaUrl: (cat.minMediaUrl || '').trim()
+        };
       }
       const daysSince = Math.floor((todayMs - parseDateKey(lastDate).getTime()) / 86400000);
-      return daysSince > 7 ? { cat, daysSince, neverLogged: false } : null;
+      return daysSince >= threshold ? {
+        cat,
+        daysSince,
+        threshold,
+        neverLogged: false,
+        customNote: pickSessionAlertMsg(cat, 'min'),
+        mediaUrl: (cat.minMediaUrl || '').trim()
+      } : null;
     }).filter((a) => a && !(state.dismissedInactiveAlerts && state.dismissedInactiveAlerts[`${today}_${a.cat.id}`]));
   }
 
@@ -2232,6 +2538,76 @@
     saveState();
     AudioFX.click();
     renderDay();
+  }
+
+  function buildLimitPopupHtml({ isDanger, badge, title, statText, note, mediaUrl, fallbackText, catId, showLogBtn }) {
+    const iconTone = isDanger ? 'bg-rose-500/15 text-rose-500 ring-2 ring-rose-500/35' : 'bg-amber-500/15 text-amber-500 ring-2 ring-amber-500/35';
+    const badgeTone = isDanger ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500';
+    const btnTone = isDanger ? 'bg-rose-600 hover:bg-rose-500' : 'bg-amber-600 hover:bg-amber-500';
+    const embedHtml = mediaUrl ? renderMotivationEmbedHtml({ url: mediaUrl }, false) : '';
+
+    return `
+      <div class="space-y-4 py-1">
+        <div class="text-center space-y-2.5">
+          <div class="w-11 h-11 rounded-full mx-auto flex items-center justify-center ${iconTone}">
+            <i data-lucide="${isDanger ? 'alert-circle' : 'alert-triangle'}" class="w-5 h-5"></i>
+          </div>
+          <div class="space-y-1 flex flex-col items-center">
+            <span class="text-[11px] font-bold uppercase tracking-wider leading-none ${isDanger ? 'text-rose-500' : 'text-amber-500'}">${esc(badge)}</span>
+            <h3 class="text-lg font-bold text-primary leading-tight">${esc(title)}</h3>
+            <p class="text-xs font-mono tabular-nums font-medium text-muted leading-none">${esc(statText)}</p>
+          </div>
+        </div>
+        ${note ? `
+          <p class="text-sm text-primary text-center leading-relaxed break-words px-1">${esc(note)}</p>
+        ` : (fallbackText ? `<p class="text-xs text-muted text-center">${esc(fallbackText)}</p>` : '')}
+        ${embedHtml ? `<div class="space-y-1.5 pt-1">${embedHtml}</div>` : ''}
+        <div class="flex flex-wrap gap-2 pt-1">
+          ${showLogBtn && catId ? `<button type="button" onclick="closeModal(); openLogTimeModal(30, '${catId}')" class="flex-1 min-h-[42px] px-4 rounded-xl text-sm font-semibold text-white ${btnTone}">Log Time</button>` : ''}
+          <button type="button" onclick="closeModal()" class="${showLogBtn && catId ? 'px-4 app-subtle text-secondary hover:text-primary' : `flex-1 text-white ${btnTone}`} min-h-[42px] rounded-xl text-sm font-semibold">Got it</button>
+        </div>
+        ${catId ? `<button type="button" onclick="openCatLimitNotesModal('${catId}')" class="w-full text-[11px] font-medium text-muted hover:text-primary text-center">Edit alert messages</button>` : ''}
+      </div>
+    `;
+  }
+
+  function openLimitAlertPopup(kind, catId) {
+    const c = state.categories.find((x) => x.id === catId);
+    if (!c) return;
+    AudioFX.click();
+
+    if (kind === 'max' || kind === 'approaching') {
+      const row = evalLimits().find((r) => r.cat.id === catId);
+      const isDanger = kind === 'max' || (row && row.status === 'exceeded');
+      openModal(buildLimitPopupHtml({
+        isDanger,
+        badge: isDanger ? 'Over Limit' : 'Near Limit',
+        title: c.name,
+        statText: row ? `${fmtHr(row.actualMin)} / ${c.upperH || 0}h weekly max` : `${c.upperH || 0}h weekly max`,
+        note: pickSessionAlertMsg(c, 'max'),
+        mediaUrl: (c.maxMediaUrl || '').trim(),
+        fallbackText: isDanger ? 'Weekly balance limit reached. Consider slowing down here.' : 'Getting close to your weekly cap.',
+        catId: c.id,
+        showLogBtn: false
+      }), isDanger ? 'alert-danger' : 'alert-warn');
+      return;
+    }
+
+    if (kind === 'inactive') {
+      const alert = getInactiveFocusAlerts().find((a) => a.cat.id === catId);
+      const threshold = c.inactiveDays !== undefined ? Number(c.inactiveDays) : 7;
+      openModal(buildLimitPopupHtml({
+        isDanger: false,
+        badge: 'Inactive Alert',
+        title: c.name,
+        statText: alert && alert.neverLogged ? 'No logs recorded yet' : `${alert ? alert.daysSince : threshold} days without logging`,
+        note: pickSessionAlertMsg(c, 'min'),
+        mediaUrl: (c.minMediaUrl || '').trim(),
+        fallbackText: `No time logged for this focus category in ${threshold} days.`,
+        catId: c.id,
+        showLogBtn: true
+      }), 'alert-warn');
+    }
   }
 
   function openEndOfWeekAlertModal(forcePreview = false) {
@@ -2245,7 +2621,8 @@
         actualH: 1.5,
         status: 'below',
         msg: `${c.name}: 1.5h logged of ${c.lowerH}h min`,
-        customNote: (c.minMsg || '').trim()
+        customNote: pickSessionAlertMsg(c, 'min'),
+        mediaUrl: (c.minMediaUrl || '').trim()
       }));
     }
     if (!below.length) {
@@ -2261,6 +2638,7 @@
     const rowsHtml = below.map((r) => {
       const remH = Math.max(0, (Number(r.cat.lowerH) || 0) - r.actualH);
       const pct = Math.min(100, Math.round((r.actualH / Math.max(0.1, Number(r.cat.lowerH) || 1)) * 100));
+      const embedHtml = r.mediaUrl ? `<div class="pt-1.5">${renderMotivationEmbedHtml({ url: r.mediaUrl }, false)}</div>` : '';
       return `
         <div class="app-subtle rounded-xl p-3 text-left space-y-1.5">
           <div class="flex items-center justify-between gap-2 text-xs">
@@ -2271,23 +2649,26 @@
             <div class="h-full rounded-full" style="width:${pct}%; background:${r.cat.color};"></div>
           </div>
           <div class="text-[11px] text-muted font-mono">${fmtHr(r.actualMin)} / ${r.cat.lowerH}h weekly min</div>
-          ${r.customNote ? `<div class="text-xs font-medium text-primary pt-0.5">${esc(r.customNote)}</div>` : ''}
+          ${r.customNote ? `<div class="text-xs font-medium text-primary leading-relaxed pt-0.5 break-words">${esc(r.customNote)}</div>` : ''}
+          ${embedHtml}
         </div>
       `;
     }).join('');
 
     openModal(`
-      <div class="text-center space-y-4 py-1">
-        ${limitShieldSvg(false)}
-        <div>
+      <div class="space-y-4 py-1">
+        <div class="text-center space-y-2">
+          <div class="w-12 h-12 rounded-full mx-auto flex items-center justify-center bg-amber-500/15 text-amber-500 ring-2 ring-amber-500/35">
+            <i data-lucide="alert-triangle" class="w-6 h-6"></i>
+          </div>
           <div class="text-xs font-extrabold uppercase tracking-wider text-amber-500">${forcePreview ? 'Week-End Alert Preview' : 'Week Almost Over'}</div>
-          <h3 class="text-xl font-bold mt-1">Behind Weekly Minimums</h3>
-          <p class="text-xs text-secondary mt-1">Here's what still needs attention before the week wraps.</p>
+          <h3 class="text-xl font-bold">Behind Weekly Minimums</h3>
+          <p class="text-xs text-secondary">Here's what still needs attention before the week wraps.</p>
         </div>
-        <div class="space-y-2 max-h-56 overflow-y-auto">${rowsHtml}</div>
-        <button type="button" onclick="closeModal()" class="w-full min-h-[44px] rounded-xl text-sm font-medium text-white" style="background: linear-gradient(135deg, #f59e0b, #ef4444);">Got It</button>
+        <div class="space-y-2 max-h-64 overflow-y-auto">${rowsHtml}</div>
+        <button type="button" onclick="closeModal()" class="w-full min-h-[44px] rounded-xl text-sm font-semibold text-white bg-amber-600 hover:bg-amber-500">Got It</button>
       </div>
-    `, 'warn');
+    `, 'alert-warn');
   }
 
   function maybeLimitPopup(catId) {
@@ -2301,18 +2682,18 @@
 
     AudioFX.warn();
     Haptics.nudge();
-    openModal(`
-      <div class="text-center space-y-4 py-1">
-        ${limitShieldSvg(row.status === 'exceeded')}
-        <div class="space-y-1.5">
-          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${row.status === 'exceeded' ? 'bg-rose-500/15 text-rose-500' : 'bg-amber-500/15 text-amber-500'}">${row.status === 'exceeded' ? 'Cap exceeded' : 'Near cap'}</span>
-          <h3 class="text-xl font-bold text-primary">${esc(row.cat.name)}</h3>
-          <p class="text-sm font-mono tabular-nums text-secondary">${esc(fmtHr(row.actualMin))} / ${row.cat.upperH || 0}h weekly max</p>
-          ${row.customNote ? `<div class="alert-card ${row.status === 'exceeded' ? 'alert-danger' : 'alert-warn'} rounded-xl px-3.5 py-2.5 text-xs text-left font-medium text-primary mt-2">${esc(row.customNote)}</div>` : ''}
-        </div>
-        <button type="button" onclick="closeModal()" class="w-full min-h-[44px] rounded-xl text-sm font-semibold text-white ${row.status === 'exceeded' ? 'bg-rose-500 hover:bg-rose-400' : 'bg-amber-500 hover:bg-amber-400'}">Got it</button>
-      </div>
-    `, 'warn');
+    const isDanger = row.status === 'exceeded';
+    openModal(buildLimitPopupHtml({
+      isDanger,
+      badge: isDanger ? 'Over Limit' : 'Near Limit',
+      title: row.cat.name,
+      statText: `${fmtHr(row.actualMin)} / ${row.cat.upperH || 0}h weekly max`,
+      note: row.customNote,
+      mediaUrl: row.mediaUrl,
+      fallbackText: isDanger ? 'Weekly balance limit reached. Consider slowing down here.' : 'Getting close to your weekly cap.',
+      catId: row.cat.id,
+      showLogBtn: false
+    }), isDanger ? 'alert-danger' : 'alert-warn');
   }
 
   function openLimitsModal() {
@@ -3219,10 +3600,36 @@
     }, 4500);
   }
 
+  function recordTaskMovedFrom(t, oldDate, newDate) {
+    if (!t || !oldDate || !newDate || oldDate === newDate || t.completed) return;
+    if (!Array.isArray(t.movedFromDates)) t.movedFromDates = [];
+    if (!t.movedFromDates.includes(oldDate)) t.movedFromDates.push(oldDate);
+    t.movedFromDates = t.movedFromDates.filter((d) => d !== newDate);
+  }
+
+  function taskAssignedOnDate(t, dateKey) {
+    return t.date === dateKey || (Array.isArray(t.movedFromDates) && t.movedFromDates.includes(dateKey));
+  }
+
+  function taskAssignedInScope(t, inScopeFn) {
+    if (inScopeFn(t.date)) return true;
+    return Array.isArray(t.movedFromDates) && t.movedFromDates.some((d) => inScopeFn(d));
+  }
+
+  function taskDoneOnDate(t, dateKey) {
+    return t.date === dateKey && Boolean(t.completed);
+  }
+
+  function taskDoneInScope(t, inScopeFn) {
+    return inScopeFn(t.date) && Boolean(t.completed);
+  }
+
   function moveTaskToToday(taskId) {
     const t = state.tasks.find((x) => x.id === taskId);
     if (!t) return;
-    t.date = getTodayKey(0);
+    const today = getTodayKey(0);
+    recordTaskMovedFrom(t, t.date, today);
+    t.date = today;
     saveState();
     AudioFX.click();
     renderAll();
@@ -3234,6 +3641,7 @@
     let moved = 0;
     state.tasks.forEach((t) => {
       if (t.date < today && !t.completed) {
+        recordTaskMovedFrom(t, t.date, today);
         t.date = today;
         moved += 1;
       }
@@ -3759,7 +4167,19 @@
   function setAgendaFilter(f) { state.agendaFilter = f; saveState(); renderDay(); }
   function setPlanDate(dk) { if (dk) { state.planDate = dk; saveState(); renderPlan(); } }
   function setStatsGran(g) { state.statsGran = g; saveState(); renderStats(); }
-  function toggleStatsAll(v) { state.statsIncludeBalance = Boolean(v); saveState(); renderStats(); }
+  function toggleStatsAll(v) {
+    state.statsIncludeBalance = Boolean(v);
+    state.statsFocusOnly = !state.statsIncludeBalance;
+    saveState();
+    renderStats();
+  }
+  function toggleStatsFocusOnly(v) {
+    state.statsFocusOnly = Boolean(v);
+    state.statsIncludeBalance = !state.statsFocusOnly;
+    saveState();
+    AudioFX.click();
+    renderStats();
+  }
   function setHeatmapFilter(f) { AudioFX.click(); state.heatmapFilter = f || 'focus'; saveState(); renderStats(); }
   function setRewardFilter(f) { state.rewardFilter = f; saveState(); renderRewards(); }
   function toggleChartCat(catId) {
@@ -3767,6 +4187,64 @@
     saveState();
     AudioFX.click();
     renderStats();
+  }
+
+  const STATS_SECTIONS = [
+    { key: 'kpis', id: 'stats-sec-kpis', label: 'Summary KPIs', ongoing: false },
+    { key: 'timeLogged', id: 'stats-sec-timeLogged', label: 'Time Logged Chart', ongoing: false },
+    { key: 'timeSplit', id: 'stats-sec-timeSplit', label: 'Time Split Treemap', ongoing: false },
+    { key: 'heatmap', id: 'stats-sec-heatmap', label: '28-Day Consistency', ongoing: true },
+    { key: 'tasksVsAssigned', id: 'stats-sec-tasksVsAssigned', label: 'Tasks vs Assigned', ongoing: true },
+    { key: 'trackedTrends', id: 'stats-sec-trackedTrends', label: 'Tracked Trends', ongoing: true },
+    { key: 'categoryBreakdown', id: 'stats-sec-categoryBreakdown', label: 'Category Breakdown', ongoing: true }
+  ];
+
+  function openStatsCustomizeModal() {
+    AudioFX.click();
+    if (!state.hiddenStats || typeof state.hiddenStats !== 'object') state.hiddenStats = {};
+    const rows = STATS_SECTIONS.map((s) => {
+      const visible = !state.hiddenStats[s.key];
+      return `
+        <div class="py-2.5 flex items-center justify-between gap-3">
+          <span class="text-sm font-medium text-primary">${esc(s.label)}</span>
+          <button type="button" onclick="toggleStatSection('${s.key}')" aria-label="Toggle ${esc(s.label)}" class="w-11 h-6 rounded-full p-0.5 transition-colors shrink-0 ${visible ? 'bg-emerald-500' : 'bg-slate-400'}">
+            <div class="w-5 h-5 rounded-full bg-white transition-transform ${visible ? 'translate-x-5' : ''}"></div>
+          </button>
+        </div>
+      `;
+    }).join('');
+    const anyHidden = STATS_SECTIONS.some((s) => state.hiddenStats[s.key]);
+    openModal(`
+      <div class="space-y-4">
+        <div class="pr-8">
+          <h3 class="text-lg font-bold">Customize Stats</h3>
+          <p class="text-[11px] text-muted mt-0.5">Choose which stats sections appear on this page</p>
+        </div>
+        <div class="divide-y app-divider">${rows}</div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          ${anyHidden ? `<button type="button" onclick="showAllStatSections()" class="text-xs font-semibold text-accent hover:underline">Show all</button>` : '<span></span>'}
+          <button type="button" onclick="closeModal()" class="min-h-[38px] px-4 rounded-xl text-xs font-semibold text-white" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Done</button>
+        </div>
+      </div>
+    `);
+  }
+
+  function toggleStatSection(key) {
+    if (!state.hiddenStats || typeof state.hiddenStats !== 'object') state.hiddenStats = {};
+    if (state.hiddenStats[key]) delete state.hiddenStats[key];
+    else state.hiddenStats[key] = true;
+    saveState();
+    AudioFX.click();
+    renderStats();
+    openStatsCustomizeModal();
+  }
+
+  function showAllStatSections() {
+    state.hiddenStats = {};
+    saveState();
+    AudioFX.click();
+    renderStats();
+    closeModal();
   }
 
   function openEditLogModal(logId) {
@@ -3925,9 +4403,10 @@
     }
     const splitNote = (document.getElementById('elog-split-note')?.value || '').trim();
     const targetCat = editSplitCatId || l.categoryId;
+    const sameCategory = targetCat === l.categoryId;
 
     l.minutes -= splitM;
-    if (l.taskId) {
+    if (l.taskId && !sameCategory) {
       const t = state.tasks.find((x) => x.id === l.taskId) || state.archivedTasks.find((x) => x.id === l.taskId);
       if (t) t.loggedMinutes = Math.max(0, (t.loggedMinutes || 0) - splitM);
     }
@@ -3936,7 +4415,7 @@
       date: l.date,
       categoryId: targetCat,
       minutes: splitM,
-      taskId: '',
+      taskId: sameCategory ? (l.taskId || '') : '',
       createdAt: Date.now()
     };
     if (splitNote) newEntry.note = splitNote;
@@ -4018,7 +4497,7 @@
   function renderDay() {
     const today = getTodayKey(0);
 
-    // Separate dismissible cards for exceeded max limits + inactive (>7d) focus categories
+    // Separate dismissible clean alert cards for exceeded max limits + inactive focus categories
     const maxAlerts = evalLimits().filter((r) =>
       r.status === 'exceeded' && !(state.dismissedMaxAlerts && state.dismissedMaxAlerts[`${today}_${r.cat.id}`])
     );
@@ -4026,43 +4505,45 @@
     const bannersWrap = document.getElementById('day-limit-banners');
     if (bannersWrap) {
       const maxHtml = maxAlerts.map((a) => `
-        <div class="alert-card alert-danger rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0 flex-1">
-            <div class="w-8 h-8 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
-              <i data-lucide="alert-circle" class="w-4 h-4"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span class="text-sm font-bold text-primary leading-snug">${esc(a.cat.name)}</span>
-                <span class="text-[11px] font-mono tabular-nums text-rose-500 font-semibold">${esc(fmtHr(a.actualMin))} / ${a.cat.upperH || 0}h max</span>
-              </div>
-              ${a.customNote ? `<div class="text-xs text-secondary leading-snug mt-0.5 break-words">${esc(a.customNote)}</div>` : `<div class="text-xs text-muted leading-snug mt-0.5">Weekly balance cap reached</div>`}
+        <div class="limit-alert-card limit-alert-card-danger px-3.5 py-2.5 space-y-0.5">
+          <div class="flex items-center justify-between gap-2.5 min-h-[20px]">
+            <button type="button" onclick="openLimitAlertPopup('max', '${a.cat.id}')" class="flex items-center gap-2 min-w-0 flex-1 text-left focus:outline-none">
+              <i data-lucide="alert-circle" class="w-4 h-4 text-rose-500 shrink-0"></i>
+              <span class="text-sm font-semibold text-primary truncate leading-tight">${esc(a.cat.name)}</span>
+            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[11px] font-mono tabular-nums font-medium text-rose-500 whitespace-nowrap leading-none">${esc(fmtHr(a.actualMin))} / ${a.cat.upperH || 0}h max</span>
+              <button type="button" onclick="event.stopPropagation(); dismissMaxBanner('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 flex items-center justify-center transition-colors">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
             </div>
           </div>
-          <button type="button" onclick="dismissMaxBanner('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="min-h-[30px] min-w-[30px] rounded-lg text-muted hover:text-primary hover:bg-slate-500/10 flex items-center justify-center shrink-0 transition-colors">
-            <i data-lucide="x" class="w-4 h-4"></i>
-          </button>
+          <div onclick="openLimitAlertPopup('max', '${a.cat.id}')" class="pl-6 pr-1 cursor-pointer space-y-1">
+            <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || 'Weekly limit reached.')}</p>
+            ${a.mediaUrl ? `<div class="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-500 pt-0.5"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></div>` : ''}
+          </div>
         </div>
       `).join('');
       const inactiveHtml = inactiveAlerts.map((a) => `
-        <div class="alert-card alert-warn rounded-2xl px-3.5 py-3 flex items-center justify-between gap-3">
-          <div class="flex items-center gap-3 min-w-0 flex-1">
-            <div class="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
-              <i data-lucide="alert-triangle" class="w-4 h-4"></i>
-            </div>
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span class="text-sm font-bold text-primary leading-snug">${esc(a.cat.name)}</span>
-                <span class="text-[11px] font-mono tabular-nums text-amber-500 font-semibold">${a.neverLogged ? 'No logs yet' : `${a.daysSince}d inactive`}</span>
-              </div>
-              <div class="text-xs text-muted leading-snug mt-0.5">${a.neverLogged ? 'Focus category has not been logged yet' : `No time logged in over 7 days`}</div>
+        <div class="limit-alert-card limit-alert-card-warn px-3.5 py-2.5 space-y-0.5">
+          <div class="flex items-center justify-between gap-2.5 min-h-[20px]">
+            <button type="button" onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="flex items-center gap-2 min-w-0 flex-1 text-left focus:outline-none">
+              <i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500 shrink-0"></i>
+              <span class="text-sm font-semibold text-primary truncate leading-tight">${esc(a.cat.name)}</span>
+            </button>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-[11px] font-mono tabular-nums font-medium text-amber-500 whitespace-nowrap leading-none">${a.neverLogged ? 'No logs yet' : `${a.daysSince}d inactive`}</span>
+              <button type="button" onclick="event.stopPropagation(); dismissInactiveAlert('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="w-5 h-5 -mr-0.5 rounded-md text-muted hover:text-primary hover:bg-slate-500/10 flex items-center justify-center transition-colors">
+                <i data-lucide="x" class="w-3.5 h-3.5"></i>
+              </button>
             </div>
           </div>
-          <div class="flex items-center gap-1 shrink-0">
-            <button type="button" onclick="openLogTimeModal(30, '${a.cat.id}')" class="min-h-[30px] px-2.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-500 text-[11px] font-semibold whitespace-nowrap">Log Time</button>
-            <button type="button" onclick="dismissInactiveAlert('${a.cat.id}')" aria-label="Dismiss for today" title="Dismiss for today" class="min-h-[30px] min-w-[30px] rounded-lg text-muted hover:text-primary hover:bg-slate-500/10 flex items-center justify-center shrink-0 transition-colors">
-              <i data-lucide="x" class="w-4 h-4"></i>
-            </button>
+          <div onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="pl-6 pr-1 cursor-pointer">
+            <p class="text-xs text-secondary leading-snug break-words">${esc(a.customNote || (a.neverLogged ? 'This focus category has not been logged yet.' : `No time logged in ${a.threshold} days.`))}</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2 pl-6 pt-1.5">
+            <button type="button" onclick="event.stopPropagation(); openLogTimeModal(30, '${a.cat.id}')" class="min-h-[28px] px-2.5 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold whitespace-nowrap">Log Time</button>
+            ${a.mediaUrl ? `<button type="button" onclick="openLimitAlertPopup('inactive', '${a.cat.id}')" class="inline-flex items-center gap-1 min-h-[28px] px-2.5 rounded-lg app-subtle text-[11px] font-semibold text-amber-500 whitespace-nowrap"><i data-lucide="play-circle" class="w-3.5 h-3.5"></i><span>Play message</span></button>` : ''}
           </div>
         </div>
       `).join('');
@@ -4075,15 +4556,6 @@
         bannersWrap.innerHTML = '';
       }
     }
-
-    renderTimer();
-
-    // Show/hide collapsible Timer panel (off by default unless toggled or running!)
-    const timerPanel = document.getElementById('focus-timer-panel');
-    const toggleLbl = document.getElementById('btn-toggle-timer-label');
-    const showT = Boolean(state.showTimer || state.timer.running);
-    if (timerPanel) timerPanel.classList.toggle('hidden', !showT);
-    if (toggleLbl) toggleLbl.textContent = showT ? 'Hide Timer' : 'Show Timer';
 
     // Yesterday's / overdue unfinished tasks (kept separate so user can choose what to move into Today)
     const overdueTasks = state.tasks
@@ -4173,13 +4645,7 @@
     let visible = agendaPool.slice();
     if (state.agendaFilter === 'pending') visible = visible.filter((t) => !t.completed);
     if (state.agendaFilter === 'done') visible = visible.filter((t) => t.completed);
-    visible.sort((a, b) => {
-      if (Number(a.completed) !== Number(b.completed)) return Number(a.completed) - Number(b.completed);
-      const aOver = a.date < today ? 0 : 1;
-      const bOver = b.date < today ? 0 : 1;
-      if (aOver !== bOver) return aOver - bOver;
-      return a.date.localeCompare(b.date);
-    });
+    visible = sortTaskList(visible, today);
 
     const agendaEl = document.getElementById('agenda-list');
     if (!visible.length) {
@@ -4188,52 +4654,7 @@
       agendaEl.innerHTML = visible.map((t) => taskRowHtml(t, false)).join('');
     }
 
-    // Focus Buckets (with direct checkable members)
-    const bucketsWrap = document.getElementById('buckets-list');
-    const activeBuckets = state.buckets.filter((b) => !b.claimed);
-    if (!activeBuckets.length) {
-      bucketsWrap.innerHTML = `<div class="py-4 text-center text-xs text-muted">No buckets</div>`;
-    } else {
-      bucketsWrap.innerHTML = activeBuckets.map((b) => {
-        const members = state.tasks.filter((t) => taskInBucket(t, b.id));
-        const done = members.filter((t) => t.completed).length;
-        const pct = members.length ? Math.round((done / members.length) * 100) : 0;
-        const memberRows = members.length ? `<div class="space-y-1 pt-1">${members.map((m) => `
-          <div class="flex items-center justify-between gap-2 text-xs">
-            <button type="button" onclick="toggleTaskDone('${m.id}')" class="flex-1 min-w-0 flex items-center gap-2 text-left py-0.5 hover:opacity-85">
-              <span class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${m.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-400/50'}">${m.completed ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}</span>
-              <span class="truncate ${m.completed ? 'line-through text-muted' : 'text-secondary font-medium'}">${esc(m.title)}</span>
-            </button>
-            <button type="button" onclick="removeTaskFromBucket('${m.id}', '${b.id}')" aria-label="Remove from bucket" class="text-muted hover:text-rose-500 p-0.5 shrink-0"><i data-lucide="x" class="w-3 h-3"></i></button>
-          </div>
-        `).join('')}</div>` : `<div class="text-[11px] text-muted pt-0.5">Drop tasks here to earn your break</div>`;
-        return `
-          <div class="bucket-drop rounded-xl p-3 app-subtle space-y-2.5" ondragover="onBucketDragOver(event)" ondragleave="onBucketDragLeave(event)" ondrop="onBucketDrop(event, '${b.id}')">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0 flex-1">
-                <div class="text-sm font-bold break-words leading-snug">${esc(b.breakName)} <span class="text-xs font-mono font-normal text-muted">· ${b.breakMinutes}m</span></div>
-                ${!isLegacyAutoBucketName(b) ? `<div class="text-[11px] text-muted break-words">${esc(b.name)}</div>` : ''}
-              </div>
-              <div class="flex items-center gap-0.5 shrink-0">
-                <span class="text-xs font-mono font-bold tabular-nums mr-1">${done}/${members.length}</span>
-                <button type="button" onclick="openEditBucketModal('${b.id}')" aria-label="Edit break" title="Edit" class="text-muted hover:text-primary p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                <button type="button" onclick="deleteBucket('${b.id}')" aria-label="Delete bucket" title="Delete" class="text-muted hover:text-rose-500 p-1"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
-              </div>
-            </div>
-            <div class="w-full h-1.5 rounded-full overflow-hidden" style="background-color: var(--bg-surface);">
-              <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${b.unlocked ? '#10b981' : 'var(--accent)'};"></div>
-            </div>
-            ${memberRows}
-            ${b.unlocked ? `
-              <div class="flex items-center gap-2 pt-2 border-t app-divider">
-                <button type="button" onclick="startBreakFromBucket('${b.id}')" class="flex-1 min-h-[34px] px-2.5 rounded-lg app-subtle text-primary text-xs font-semibold hover:opacity-85 whitespace-nowrap" style="background-color: var(--bg-surface);">Start Timer</button>
-                <button type="button" onclick="openLogBreakModal('${b.id}')" class="flex-1 min-h-[34px] px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">Claim Break</button>
-              </div>
-            ` : ''}
-          </div>
-        `;
-      }).join('');
-    }
+    // Buckets are viewed in the Breaks tab (not My Day)
 
     // Activity Log + 24h Day Timeline (Today or Yesterday toggle + catch-up prompt)
     const yesterday = getTodayKey(-1);
@@ -4241,6 +4662,11 @@
     const viewLogs = viewDate === today ? todayLogs : state.logs.filter((l) => l.date === viewDate);
     const totalView = viewLogs.reduce((s, l) => s + l.minutes, 0);
     const leftView = Math.max(0, 1440 - totalView);
+    const totalTodayMin = todayLogs.reduce((s, l) => s + l.minutes, 0);
+    const logCardTotalEl = document.getElementById('log-card-total-row');
+    if (logCardTotalEl) {
+      logCardTotalEl.textContent = `Total logged today: ${fmtMin(totalTodayMin)}${totalTodayMin >= 1440 ? ' · full' : ` · ${fmtMin(1440 - totalTodayMin)} left`}`;
+    }
 
     const lvToday = document.getElementById('log-view-today');
     const lvYest = document.getElementById('log-view-yesterday');
@@ -4255,7 +4681,7 @@
       catchupBar.classList.toggle('hidden', !showCatchup);
       if (showCatchup) {
         catchupText.textContent = yLogsMin > 0
-          ? `Yesterday: ${fmtMin(yLogsMin)} / 24h (${fmtMin(1440 - yLogsMin)} left)`
+          ? `Yesterday: ${fmtMin(yLogsMin)} / 24h`
           : 'Yesterday has no logged time yet';
       }
     }
@@ -4298,7 +4724,7 @@
           : (l.taskId && taskMap[l.taskId] ? String(taskMap[l.taskId]) : (l.breakLabel ? String(l.breakLabel) : ''));
         const secondaryNote = !isStepLog && l.note && l.note !== primaryDetail ? String(l.note) : '';
         const tagChips = Array.isArray(l.tags) && l.tags.length
-          ? `<div class="text-[10.5px] font-normal text-muted/65 leading-snug break-words mt-0.5">${l.tags.map((tg) => esc(displayTagName(tg))).join(' · ')}</div>`
+          ? `<div class="text-[10.5px] font-normal text-tag leading-snug break-words mt-0.5">${l.tags.map((tg) => esc(displayTagName(tg))).join(' · ')}</div>`
           : '';
         const isFirst = idx === 0;
         const isLast = idx === viewLogs.length - 1;
@@ -4308,8 +4734,8 @@
             <span class="absolute -left-[15px] top-1/2 -translate-y-1/2 w-2 h-2 rounded-full ring-2" style="background:${c.color}; --tw-ring-color: var(--bg-surface);"></span>
             <div class="min-w-0 flex-1 flex flex-col justify-center">
               <div class="font-semibold text-primary leading-tight truncate">${esc(c.name)}</div>
-              ${primaryDetail ? `<div class="text-[11px] font-normal text-muted/85 leading-snug break-words mt-0.5">${esc(primaryDetail)}</div>` : ''}
-              ${secondaryNote ? `<div class="text-[10.5px] font-normal text-muted/70 leading-snug break-words mt-0.5">${esc(secondaryNote)}</div>` : ''}
+              ${primaryDetail ? `<div class="text-[11px] font-normal text-secondary leading-snug break-words mt-0.5">${esc(primaryDetail)}</div>` : ''}
+              ${secondaryNote ? `<div class="text-[10.5px] font-normal text-secondary/85 leading-snug break-words mt-0.5">${esc(secondaryNote)}</div>` : ''}
               ${tagChips}
             </div>
             <div class="flex items-center gap-0.5 shrink-0">
@@ -4328,6 +4754,7 @@
   }
 
   function renderTimer() {
+    if (!document.getElementById('focus-cat-bar')) return;
     const t = state.timer;
     const focusCats = getFocusCats();
     if (!focusCats.some((c) => c.id === t.categoryId) && focusCats[0]) t.categoryId = focusCats[0].id;
@@ -4352,8 +4779,7 @@
     // Filtered task list under selected focus category (NO dropdown!)
     document.getElementById('focus-list-title').textContent = `${activeCat.name} Tasks`;
     const today = getTodayKey(0);
-    const catTasks = state.tasks.filter((x) => x.categoryId === activeCat.id && x.date <= today);
-    catTasks.sort((a, b) => Number(a.completed) - Number(b.completed));
+    const catTasks = sortTaskList(state.tasks.filter((x) => x.categoryId === activeCat.id && x.date <= today), today);
 
     const listEl = document.getElementById('focus-cat-tasks');
     if (!catTasks.length) {
@@ -4522,12 +4948,53 @@
     AudioFX.click();
   }
 
+  function renderEditTaskSteps() {
+    const listEl = document.getElementById('edit-task-steps-list');
+    if (!listEl) return;
+    if (!editTaskSteps.length) {
+      listEl.innerHTML = `<div class="text-[11px] text-muted py-1">No steps yet</div>`;
+      return;
+    }
+    listEl.innerHTML = editTaskSteps.map((s, idx) => `
+      <div class="flex items-center gap-1.5">
+        <span class="w-4 h-4 rounded border flex items-center justify-center shrink-0 ${s.done ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-400/50'}">${s.done ? '<i data-lucide="check" class="w-3 h-3"></i>' : ''}</span>
+        <input type="text" maxlength="80" value="${esc(s.text)}" onchange="updateEditTaskStepText(${idx}, this.value)" class="app-input flex-1 min-w-0 min-h-[32px] px-2.5 rounded-lg text-xs ${s.done ? 'line-through text-muted' : ''}" />
+        <button type="button" onclick="removeEditTaskStep(${idx})" aria-label="Remove step" class="min-h-[30px] min-w-[30px] rounded-lg text-muted hover:text-rose-500 flex items-center justify-center shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+      </div>
+    `).join('');
+    refreshIcons();
+  }
+
+  function addEditTaskStep() {
+    const inp = document.getElementById('edit-task-new-step');
+    const txt = (inp?.value || '').trim();
+    if (!txt) return;
+    editTaskSteps.push({ id: uid('s'), text: txt, done: false });
+    inp.value = '';
+    AudioFX.click();
+    renderEditTaskSteps();
+    inp.focus();
+  }
+
+  function updateEditTaskStepText(idx, val) {
+    if (!editTaskSteps[idx]) return;
+    const txt = String(val || '').trim();
+    if (txt) editTaskSteps[idx].text = txt;
+  }
+
+  function removeEditTaskStep(idx) {
+    editTaskSteps.splice(idx, 1);
+    AudioFX.click();
+    renderEditTaskSteps();
+  }
+
   function openEditTaskModal(taskId) {
     const t = state.tasks.find((x) => x.id === taskId);
     if (!t) return;
     editTaskCatId = t.categoryId || state.categories[0].id;
     editTaskImportant = t.priority === 'important';
     editTaskBucketIds = getTaskBucketIds(t);
+    editTaskSteps = Array.isArray(t.steps) ? t.steps.map((s) => ({ ...s })) : [];
     AudioFX.click();
     const catChips = state.categories.map((c) => {
       const active = c.id === editTaskCatId;
@@ -4535,9 +5002,21 @@
     }).join('');
     const editBkLabel = formatBucketSelectionLabel(editTaskBucketIds, state.buckets);
 
+    const sameDayOpen = !t.completed ? sortTaskList(state.tasks.filter((x) => x.date === t.date && !x.completed)) : [];
+    const posIdx = sameDayOpen.findIndex((x) => x.id === t.id);
+    const reorderBtns = (!t.completed && sameDayOpen.length > 1) ? `
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="moveTaskOrder('${t.id}', -1); openEditTaskModal('${t.id}')" ${posIdx <= 0 ? 'disabled' : ''} aria-label="Move up" title="Move up" class="min-h-[30px] min-w-[30px] rounded-lg app-subtle flex items-center justify-center ${posIdx <= 0 ? 'opacity-30 cursor-not-allowed text-muted' : 'text-secondary hover:text-primary'}"><i data-lucide="arrow-up" class="w-3.5 h-3.5"></i></button>
+        <button type="button" onclick="moveTaskOrder('${t.id}', 1); openEditTaskModal('${t.id}')" ${posIdx >= sameDayOpen.length - 1 ? 'disabled' : ''} aria-label="Move down" title="Move down" class="min-h-[30px] min-w-[30px] rounded-lg app-subtle flex items-center justify-center ${posIdx >= sameDayOpen.length - 1 ? 'opacity-30 cursor-not-allowed text-muted' : 'text-secondary hover:text-primary'}"><i data-lucide="arrow-down" class="w-3.5 h-3.5"></i></button>
+      </div>
+    ` : '';
+
     openModal(`
       <form onsubmit="handleSaveTaskEdit(event, '${t.id}')" class="space-y-4">
-        <h3 class="text-lg font-bold pr-8">Edit Task</h3>
+        <div class="flex items-center justify-between gap-2 pr-9">
+          <h3 class="text-lg font-bold">Edit Task</h3>
+          ${reorderBtns}
+        </div>
         <input id="edit-task-title" type="text" required maxlength="80" value="${esc(t.title)}" class="app-input w-full min-h-[44px] px-3.5 rounded-xl text-sm font-medium" />
         <div class="space-y-1.5">
           <div class="text-xs font-semibold text-muted">Category</div>
@@ -4552,6 +5031,14 @@
             <span class="block text-xs font-semibold text-muted">Est. Minutes</span>
             <input id="edit-task-est" type="number" min="5" max="480" step="5" value="${t.estimatedMinutes || 25}" class="app-input w-full min-h-[40px] px-3 rounded-xl text-xs font-mono text-center" />
           </label>
+        </div>
+        <div class="space-y-1.5">
+          <span class="block text-xs font-semibold text-muted">Steps</span>
+          <div id="edit-task-steps-list" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
+          <div class="flex items-center gap-1.5">
+            <input id="edit-task-new-step" type="text" maxlength="80" placeholder="Add a step..." onkeydown="if(event.key==='Enter'){event.preventDefault();addEditTaskStep();}" class="app-input flex-1 min-w-0 min-h-[34px] px-2.5 rounded-lg text-xs" />
+            <button type="button" onclick="addEditTaskStep()" class="min-h-[34px] px-3 rounded-lg app-subtle text-xs font-semibold text-accent hover:opacity-90 shrink-0">Add</button>
+          </div>
         </div>
         <div class="space-y-1">
           <span class="block text-xs font-semibold text-muted">Reward Buckets (multi-select)</span>
@@ -4575,6 +5062,7 @@
         </div>
       </form>
     `);
+    renderEditTaskSteps();
   }
 
   function toggleEditTaskImportant() {
@@ -4609,7 +5097,17 @@
     t.title = title;
     t.categoryId = editTaskCatId || t.categoryId;
     const newDate = document.getElementById('edit-task-date').value;
-    if (newDate) t.date = newDate;
+    if (newDate && newDate !== t.date) {
+      recordTaskMovedFrom(t, t.date, newDate);
+      t.date = newDate;
+    }
+    const pendingStepTxt = (document.getElementById('edit-task-new-step')?.value || '').trim();
+    if (pendingStepTxt) editTaskSteps.push({ id: uid('s'), text: pendingStepTxt, done: false });
+    t.steps = editTaskSteps.filter((s) => s && String(s.text || '').trim()).map((s) => ({ ...s, text: String(s.text).trim() }));
+    if (t.completed && t.steps.some((s) => !s.done)) {
+      t.completed = false;
+      t.completedAt = null;
+    }
     t.estimatedMinutes = Math.max(5, Math.min(480, parseInt(document.getElementById('edit-task-est').value, 10) || 25));
     setTaskBucketIds(t, editTaskBucketIds);
     t.priority = editTaskImportant ? 'important' : 'normal';
@@ -4624,6 +5122,73 @@
     stepInputOpen.add(taskId);
     renderAll();
     setTimeout(() => document.getElementById(`inline-step-${taskId}`)?.focus(), 40);
+  }
+
+  function sortTaskList(arr, todayKey = getTodayKey(0)) {
+    return arr.slice().sort((a, b) => {
+      if (Number(a.completed) !== Number(b.completed)) return Number(a.completed) - Number(b.completed);
+      const aOrd = typeof a.sortOrder === 'number' ? a.sortOrder : Number.MAX_SAFE_INTEGER;
+      const bOrd = typeof b.sortOrder === 'number' ? b.sortOrder : Number.MAX_SAFE_INTEGER;
+      if (aOrd !== bOrd) return aOrd - bOrd;
+      const aOver = a.date < todayKey ? 0 : 1;
+      const bOver = b.date < todayKey ? 0 : 1;
+      if (aOver !== bOver) return aOver - bOver;
+      return a.date.localeCompare(b.date);
+    });
+  }
+
+  function ensureDateTaskOrder(dateKey) {
+    const group = sortTaskList(state.tasks.filter((t) => t.date === dateKey && !t.completed));
+    group.forEach((t, i) => { t.sortOrder = i; });
+    return group;
+  }
+
+  function onTaskRowDragOver(e, targetId) {
+    if (!draggedTaskId || draggedTaskId === targetId) return;
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+    e.currentTarget.style.borderTop = '2px solid var(--accent)';
+  }
+
+  function onTaskRowDragLeave(e) {
+    e.currentTarget.style.borderTop = '';
+  }
+
+  function onTaskRowDrop(e, targetId) {
+    e.currentTarget.style.borderTop = '';
+    const srcId = draggedTaskId || e.dataTransfer?.getData('text/plain');
+    if (!srcId || srcId === targetId) return;
+    const src = state.tasks.find((t) => t.id === srcId);
+    const dst = state.tasks.find((t) => t.id === targetId);
+    if (!src || !dst || src.date !== dst.date || src.completed || dst.completed) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const ordered = ensureDateTaskOrder(src.date);
+    const fromIdx = ordered.findIndex((t) => t.id === srcId);
+    const toIdx = ordered.findIndex((t) => t.id === targetId);
+    if (fromIdx === -1 || toIdx === -1) return;
+    const [moved] = ordered.splice(fromIdx, 1);
+    ordered.splice(toIdx, 0, moved);
+    ordered.forEach((t, i) => { t.sortOrder = i; });
+    saveState();
+    AudioFX.click();
+    renderAll();
+  }
+
+  function moveTaskOrder(taskId, dir) {
+    const t = state.tasks.find((x) => x.id === taskId);
+    if (!t || t.completed) return;
+    const ordered = ensureDateTaskOrder(t.date);
+    const idx = ordered.findIndex((x) => x.id === taskId);
+    if (idx === -1) return;
+    const nextIdx = Math.max(0, Math.min(ordered.length - 1, idx + dir));
+    if (nextIdx === idx) return;
+    const [moved] = ordered.splice(idx, 1);
+    ordered.splice(nextIdx, 0, moved);
+    ordered.forEach((x, i) => { x.sortOrder = i; });
+    saveState();
+    AudioFX.click();
+    renderAll();
   }
 
   function taskRowHtml(t, isPlan = false) {
@@ -4670,7 +5235,7 @@
     ` : '';
 
     return `
-      <div class="py-3 drag-task ${t.completed ? 'opacity-60' : ''}" draggable="${!isPlan}" ondragstart="onTaskDragStart(event, '${t.id}')" ondragend="onTaskDragEnd(event)">
+      <div class="py-3 ${t.completed ? 'opacity-60' : 'drag-task'}" draggable="${!t.completed}" ondragstart="onTaskDragStart(event, '${t.id}')" ondragend="onTaskDragEnd(event)" ondragover="onTaskRowDragOver(event, '${t.id}')" ondragleave="onTaskRowDragLeave(event)" ondrop="onTaskRowDrop(event, '${t.id}')">
         <div class="flex items-start justify-between gap-2.5">
           <div class="flex items-start gap-2.5 min-w-0 flex-1">
             <button type="button" onclick="toggleTaskDone('${t.id}')" aria-label="Toggle done" class="mt-0.5 w-6 h-6 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${t.completed ? 'bg-emerald-500 border-emerald-500 text-white check-pop' : 'border-slate-400/50 hover:border-emerald-500'}">
@@ -4728,8 +5293,8 @@
 
     renderDraftSteps();
 
-    // Tasks for selected date (with total estimated time beside task count)
-    const list = state.tasks.filter((t) => t.date === state.planDate);
+    // Tasks for selected date (with total estimated time beside task count, completed sunk to bottom)
+    const list = sortTaskList(state.tasks.filter((t) => t.date === state.planDate), today);
     const totalPlanEst = list.reduce((s, t) => s + (t.estimatedMinutes || 0), 0);
     document.getElementById('plan-list-title').textContent = formatShortDate(state.planDate);
     document.getElementById('plan-list-count').textContent = list.length ? `${list.length} · ${fmtMin(totalPlanEst)}` : '0';
@@ -4751,9 +5316,10 @@
       ? list.map((t) => taskRowHtml(t, true)).join('')
       : `<p class="py-5 text-center text-xs text-muted">Nothing planned</p>`;
 
-    // Upcoming (full wrapping task titles + count & total estimated hours on right)
+    // Upcoming (only dates after the currently selected planDate; stats aligned top-right so titles flow full width)
+    const upcomingAnchor = state.planDate > today ? state.planDate : today;
     const byDate = {};
-    state.tasks.filter((t) => t.date > today && !t.completed).forEach((t) => {
+    state.tasks.filter((t) => t.date > upcomingAnchor && !t.completed).forEach((t) => {
       (byDate[t.date] ||= []).push(t);
     });
     const keys = Object.keys(byDate).sort();
@@ -4761,26 +5327,26 @@
       const arr = byDate[dk];
       const sumEst = arr.reduce((s, x) => s + (x.estimatedMinutes || 0), 0);
       return `
-        <button type="button" onclick="setPlanDate('${dk}')" class="w-full py-2.5 flex items-start justify-between gap-3 text-left hover:opacity-80">
-          <div class="min-w-0 flex-1">
+        <button type="button" onclick="setPlanDate('${dk}')" class="w-full py-2.5 text-left hover:opacity-80 space-y-0.5">
+          <div class="flex items-baseline justify-between gap-2">
             <div class="text-sm font-semibold">${formatShortDate(dk)}</div>
-            <div class="text-xs text-muted break-words leading-snug mt-0.5">${arr.map((x) => esc(x.title)).join(', ')}</div>
+            <span class="text-xs font-mono font-bold tabular-nums text-secondary shrink-0 whitespace-nowrap">${arr.length} · ${fmtMin(sumEst)}</span>
           </div>
-          <span class="text-xs font-mono font-bold tabular-nums text-secondary shrink-0 pt-0.5 whitespace-nowrap">${arr.length} · ${fmtMin(sumEst)}</span>
+          <div class="text-xs text-muted break-words leading-snug w-full">${arr.map((x) => esc(x.title)).join(', ')}</div>
         </button>
       `;
     }).join('') : `<p class="py-3 text-xs text-muted">No upcoming tasks</p>`;
 
     // Weekly limits editor with per-category custom alert note button
     document.getElementById('weekly-limits-editor').innerHTML = state.categories.map((c) => {
-      const hasNote = Boolean((c.maxMsg || '').trim() || (c.minMsg || '').trim());
+      const hasNote = catHasCustomAlerts(c);
       return `
         <div class="py-2.5 space-y-1.5">
           <div class="flex items-center justify-between gap-2 text-xs">
             <span class="font-semibold flex items-center gap-2 min-w-0"><span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${c.color}"></span><span class="truncate">${esc(c.name)}</span></span>
             <button type="button" onclick="openCatLimitNotesModal('${c.id}')" class="px-2 py-0.5 rounded-md text-[11px] font-semibold flex items-center gap-1 shrink-0 ${hasNote ? 'bg-indigo-500/15 text-accent' : 'app-subtle text-muted hover:text-primary'}">
               <i data-lucide="message-square" class="w-3 h-3"></i>
-              <span>${hasNote ? 'Note set' : 'Note'}</span>
+              <span>${hasNote ? 'Alerts set' : 'Alerts'}</span>
             </button>
           </div>
           <div class="grid grid-cols-3 gap-2">
@@ -4826,35 +5392,42 @@
         cats.forEach((c) => { actual[c.id] = 0; });
         state.logs.filter((l) => l.date === k && actual[l.categoryId] !== undefined)
           .forEach((l) => { actual[l.categoryId] += l.minutes; });
-        const dt = allTasks.filter((t) => t.date === k);
-        return { label: parseDateKey(k).toLocaleDateString(undefined, { weekday: 'short' }), actual, capMin: 1440, assigned: dt.length, done: dt.filter((t) => t.completed).length };
+        const dt = allTasks.filter((t) => taskAssignedOnDate(t, k));
+        return { label: parseDateKey(k).toLocaleDateString(undefined, { weekday: 'short' }), actual, capMin: 1440, assigned: dt.length, done: dt.filter((t) => taskDoneOnDate(t, k)).length };
       });
     }
 
     if (gran === 'weekly') {
+      const todayD = parseDateKey(getTodayKey(0)).getDay();
+      const elapsedDow = todayD === 0 ? 7 : todayD;
       return Array.from({ length: 4 }, (_, i) => {
         const w = 3 - i;
         const wk = new Set(getWeekKeys(getTodayKey(-w * 7)));
+        const inWk = (dk) => wk.has(dk);
+        const days = w === 0 ? elapsedDow : 7;
         const actual = {};
         cats.forEach((c) => { actual[c.id] = 0; });
         state.logs.filter((l) => wk.has(l.date) && actual[l.categoryId] !== undefined)
           .forEach((l) => { actual[l.categoryId] += l.minutes; });
-        const wt = allTasks.filter((t) => wk.has(t.date));
-        return { label: w === 0 ? 'Now' : `W-${w}`, actual, capMin: 7 * 1440, assigned: wt.length, done: wt.filter((t) => t.completed).length };
+        const wt = allTasks.filter((t) => taskAssignedInScope(t, inWk));
+        return { label: w === 0 ? 'Now' : `W-${w}`, actual, days, capMin: days * 1440, assigned: wt.length, done: wt.filter((t) => taskDoneInScope(t, inWk)).length };
       });
     }
 
     const nowP = getNowParts();
+    const curYM = `${nowP.year}-${String(nowP.month).padStart(2, '0')}`;
     return Array.from({ length: 4 }, (_, i) => {
       const md = new Date(nowP.year, (nowP.month - 1) - (3 - i), 1);
       const ym = `${md.getFullYear()}-${String(md.getMonth() + 1).padStart(2, '0')}`;
+      const inM = (dk) => dk.startsWith(ym);
       const daysInMonth = new Date(md.getFullYear(), md.getMonth() + 1, 0).getDate();
+      const days = ym === curYM ? Math.max(1, nowP.day) : daysInMonth;
       const actual = {};
       cats.forEach((c) => { actual[c.id] = 0; });
       state.logs.filter((l) => l.date.startsWith(ym) && actual[l.categoryId] !== undefined)
         .forEach((l) => { actual[l.categoryId] += l.minutes; });
-      const mt = allTasks.filter((t) => t.date.startsWith(ym));
-      return { label: md.toLocaleDateString(undefined, { month: 'short' }), actual, capMin: daysInMonth * 1440, assigned: mt.length, done: mt.filter((t) => t.completed).length };
+      const mt = allTasks.filter((t) => taskAssignedInScope(t, inM));
+      return { label: md.toLocaleDateString(undefined, { month: 'short' }), actual, days, capMin: days * 1440, assigned: mt.length, done: mt.filter((t) => taskDoneInScope(t, inM)).length };
     });
   }
 
@@ -4862,10 +5435,21 @@
     ['daily', 'weekly', 'monthly'].forEach((g) => {
       document.getElementById(`gran-${g}`).className = `px-3 py-1.5 rounded-lg whitespace-nowrap ${state.statsGran === g ? 'seg-active' : 'seg-idle'}`;
     });
-    document.getElementById('stats-all-cats').checked = Boolean(state.statsIncludeBalance);
+    const focusOnlyEl = document.getElementById('stats-focus-only');
+    if (focusOnlyEl) focusOnlyEl.checked = Boolean(state.statsFocusOnly);
+
+    const hiddenMap = (state.hiddenStats && typeof state.hiddenStats === 'object') ? state.hiddenStats : {};
+    STATS_SECTIONS.forEach((s) => {
+      const el = document.getElementById(s.id);
+      if (el) el.classList.toggle('hidden', Boolean(hiddenMap[s.key]));
+    });
+    const ongoingDiv = document.getElementById('stats-ongoing-divider');
+    if (ongoingDiv) ongoingDiv.classList.toggle('hidden', STATS_SECTIONS.filter((s) => s.ongoing).every((s) => hiddenMap[s.key]));
+    const allHiddenEmpty = document.getElementById('stats-all-hidden-empty');
+    if (allHiddenEmpty) allHiddenEmpty.classList.toggle('hidden', !STATS_SECTIONS.every((s) => hiddenMap[s.key]));
 
     const today = getTodayKey(0);
-    const cats = state.statsIncludeBalance ? state.categories : getFocusCats();
+    const cats = state.categories;
     const allTasks = getAllHistoricalTasks();
     const wkSet = new Set(getWeekKeys());
     const catIdSet = new Set(cats.map((c) => c.id));
@@ -4884,8 +5468,8 @@
     const scopedLogs = state.logs.filter((l) => catIdSet.has(l.categoryId) && inScope(l.date));
     const totalMin = scopedLogs.reduce((s, l) => s + l.minutes, 0);
 
-    const scopedTasks = allTasks.filter((t) => inScope(t.date));
-    const doneCnt = scopedTasks.filter((t) => t.completed).length;
+    const scopedTasks = allTasks.filter((t) => taskAssignedInScope(t, inScope));
+    const doneCnt = scopedTasks.filter((t) => taskDoneInScope(t, inScope)).length;
     const rate = scopedTasks.length ? Math.round((doneCnt / scopedTasks.length) * 100) : 0;
 
     // Estimate accuracy across worked tasks (actual logged / estimated)
@@ -4923,15 +5507,20 @@
 
     // Time Logged Stacked Bar Chart — strictly proportional to full 24h days
     let chartFilter = state.chartCatFilter || 'all';
-    if (chartFilter !== 'all' && !cats.some((c) => c.id === chartFilter)) {
+    if (chartFilter !== 'all' && chartFilter !== 'focus' && !cats.some((c) => c.id === chartFilter)) {
       chartFilter = 'all';
       state.chartCatFilter = 'all';
     }
-    const chartCats = chartFilter === 'all' ? cats : cats.filter((c) => c.id === chartFilter);
+    const chartCats = chartFilter === 'all'
+      ? cats
+      : chartFilter === 'focus'
+        ? cats.filter((c) => focusIdSet.has(c.id))
+        : cats.filter((c) => c.id === chartFilter);
     const buckets = buildBuckets(chartCats, allTasks);
 
     const legendChips = [
       `<button type="button" onclick="toggleChartCat('all')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${chartFilter === 'all' ? 'seg-active' : 'app-subtle text-secondary hover:text-primary'}">All</button>`,
+      `<button type="button" onclick="toggleChartCat('focus')" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${chartFilter === 'focus' ? 'text-white shadow-sm' : 'app-subtle text-secondary hover:text-primary'}" ${chartFilter === 'focus' ? 'style="background:#0ea5e9;"' : ''}>Focus</button>`,
       ...cats.map((c) => {
         const active = chartFilter === c.id;
         return `<button type="button" data-cc="${esc(c.id)}" onclick="toggleChartCat(this.dataset.cc)" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap ${active ? 'text-white shadow-sm' : 'app-subtle text-secondary hover:text-primary'}" ${active ? `style="background:${c.color};"` : ''}><span class="w-2 h-2 rounded-sm shrink-0" style="background:${active ? '#ffffff' : c.color}"></span>${esc(c.name)}</button>`;
@@ -4939,21 +5528,26 @@
     ];
     document.getElementById('stacked-legend').innerHTML = legendChips.join('');
 
+    const isPct = state.statsGran === 'weekly' || state.statsGran === 'monthly';
     const maxMin = Math.max(...buckets.map((b) => b.capMin || 1440));
     const stackedEl = document.getElementById('stacked-chart');
     stackedEl.innerHTML = `
       <div class="relative flex-1 flex flex-col pt-3">
         <div class="relative flex items-stretch gap-2" style="height: 210px;">
           <div class="flex flex-col justify-between text-[10px] font-mono tabular-nums text-muted pr-1 shrink-0 select-none text-right min-w-[38px] leading-none">
-            <span>${fmtHr(maxMin)}</span>
-            <span>0h</span>
+            <span>${isPct ? '100%' : fmtHr(maxMin)}</span>
+            <span>${isPct ? '50%' : fmtHr(maxMin / 2)}</span>
+            <span>${isPct ? '0%' : '0h'}</span>
           </div>
           <div class="relative flex-1 flex items-end justify-between gap-2 sm:gap-4 px-1 border-b app-divider" style="height: 210px;">
             ${buckets.map((b) => {
+              const capDenom = b.capMin || maxMin;
               const actTotal = chartCats.reduce((s, c) => s + (b.actual[c.id] || 0), 0);
-              const capH = Math.min(100, ((b.capMin || maxMin) / maxMin) * 100);
-              const barH = (b.capMin || maxMin) > 0 && actTotal > 0 ? Math.min(100, (actTotal / (b.capMin || maxMin)) * 100) : 0;
-              const unlogged = Math.max(0, (b.capMin || maxMin) - actTotal);
+              const capH = isPct ? 100 : Math.min(100, (capDenom / maxMin) * 100);
+              const rawPct = capDenom > 0 && actTotal > 0 ? (actTotal / capDenom) * 100 : 0;
+              const barH = Math.min(100, rawPct);
+              const pctLbl = rawPct > 0 && rawPct < 1 ? '<1%' : `${Math.round(rawPct)}%`;
+              const unlogged = Math.max(0, capDenom - actTotal);
               const segs = chartCats.map((c) => {
                 const v = b.actual[c.id] || 0;
                 if (!v || !actTotal) return '';
@@ -4961,14 +5555,17 @@
               }).join('');
               const details = chartCats.filter((c) => (b.actual[c.id] || 0) > 0).map((c) => `${c.name} ${fmtMin(b.actual[c.id])}`).join(' · ');
               const caption = actTotal > 0
-                ? `${b.label} · ${fmtMin(actTotal)} / ${fmtHr(b.capMin)}${unlogged > 0 ? ` (${fmtMin(unlogged)} unlogged)` : ' · full'}${details ? ` · ${details}` : ''}`
-                : `${b.label} · 0m / ${fmtHr(b.capMin)} logged`;
+                ? (isPct
+                    ? `${b.label} · Avg ${pctLbl}/day (${fmtMin(actTotal)} across ${b.days || 1}d)${details ? ` · ${details}` : ''}`
+                    : `${b.label} · ${fmtMin(actTotal)} / ${fmtHr(b.capMin)}${unlogged > 0 ? ` (${fmtMin(unlogged)} unlogged)` : ' · full'}${details ? ` · ${details}` : ''}`)
+                : (isPct ? `${b.label} · Avg 0%/day (0m across ${b.days || 1}d)` : `${b.label} · 0m / ${fmtHr(b.capMin)} logged`);
               const labelInside = barH >= 86;
+              const barValTxt = isPct ? pctLbl : fmtHr(actTotal);
               return `
                 <button type="button" data-cap="${esc(caption)}" onmouseenter="setReadout('stacked-readout', this.dataset.cap)" onclick="setReadout('stacked-readout', this.dataset.cap)" class="flex-1 h-full flex flex-col items-center justify-end group focus:outline-none">
                   <div class="relative w-full max-w-[44px] flex items-end rounded-t-lg overflow-hidden" style="height:${capH}%; background-color: color-mix(in srgb, var(--bg-subtle) 55%, transparent);">
                     ${actTotal > 0 ? `<div class="relative w-full rounded-t-md overflow-hidden flex flex-col-reverse bar-grow shadow-sm" style="height:${barH}%; min-height:2px;">${segs}</div>` : ''}
-                    ${actTotal > 0 ? `<span class="absolute left-0 right-0 text-center text-[10px] font-mono tabular-nums leading-none pointer-events-none ${labelInside ? 'top-1.5 text-white drop-shadow' : 'text-muted group-hover:text-primary'}" style="${labelInside ? '' : `bottom: calc(${barH}% + 4px);`}">${fmtHr(actTotal)}</span>` : ''}
+                    ${actTotal > 0 ? `<span class="absolute left-0 right-0 text-center text-[10px] font-mono tabular-nums leading-none pointer-events-none ${labelInside ? 'top-1.5 text-white drop-shadow' : 'text-muted group-hover:text-primary'}" style="${labelInside ? '' : `bottom: calc(${barH}% + 4px);`}">${barValTxt}</span>` : ''}
                   </div>
                 </button>
               `;
@@ -5034,7 +5631,7 @@
     const todayMinHm = state.logs.filter((l) => l.date === today && hmMatchCat(l.categoryId)).reduce((s, l) => s + l.minutes, 0);
     setReadout('heatmap-readout', `Today · ${fmtMin(todayMinHm)} ${hmTagWord}`);
 
-    // Tasks Completed vs Assigned Daily Comparison Chart (Past 7 completed days, excluding Today)
+    // Tasks Completed vs Assigned Daily Comparison Chart (Last 7 days including Today, live updating)
     const tfAllBtn = document.getElementById('stats-tf-all');
     const tfImpBtn = document.getElementById('stats-tf-important');
     if (tfAllBtn) tfAllBtn.className = `px-2.5 py-1 rounded-md whitespace-nowrap ${statsTaskFilter === 'all' ? 'seg-active' : 'seg-idle'}`;
@@ -5043,17 +5640,18 @@
     const tasksChartEl = document.getElementById('stats-tasks-chart');
     if (tasksChartEl) {
       const days = Array.from({ length: 7 }, (_, i) => {
-        const dk = getTodayKey(i - 7);
+        const dk = getTodayKey(i - 6);
         const dayTasks = allTasks.filter((t) =>
-          t.date === dk && (statsTaskFilter === 'important' ? t.priority === 'important' : true)
+          taskAssignedOnDate(t, dk) && (statsTaskFilter === 'important' ? t.priority === 'important' : true)
         );
         const assigned = dayTasks.length;
-        const done = dayTasks.filter((t) => t.completed).length;
+        const done = dayTasks.filter((t) => taskDoneOnDate(t, dk)).length;
         const dObj = parseDateKey(dk);
+        const isTodayBar = dk === today;
         return {
           dk,
-          shortLabel: dObj.toLocaleDateString(undefined, { weekday: 'short' }),
-          fullLabel: dObj.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
+          shortLabel: isTodayBar ? 'Today' : dObj.toLocaleDateString(undefined, { weekday: 'short' }),
+          fullLabel: isTodayBar ? 'Today' : dObj.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }),
           assigned,
           done
         };
@@ -5129,41 +5727,44 @@
       }
     }
 
-    // Category Breakdown & Weekly Pace Table (3 clean columns — NO Done column!)
-    const limRows = evalLimits();
-    document.getElementById('stats-limits-list').innerHTML = `
-      <div class="grid grid-cols-12 gap-3 pb-2 text-[11px] font-semibold text-muted">
-        <span class="col-span-5">Category</span>
-        <span class="col-span-3 text-right">Logged</span>
-        <span class="col-span-4 text-right">Weekly Pace</span>
+    // Category Breakdown & Weekly Pace Table — shared grid columns so every progress bar matches width and expands for the longest text
+    const limRows = evalLimits().filter((r) => r.hasAnyLimit);
+    document.getElementById('stats-limits-list').innerHTML = limRows.length ? `
+      <div class="overflow-x-auto">
+        <div class="grid gap-x-3 sm:gap-x-5 items-center text-xs" style="grid-template-columns: minmax(96px, 1fr) auto max-content;">
+          <div class="pb-2 text-[11px] font-semibold text-muted">Category</div>
+          <div class="pb-2 text-[11px] font-semibold text-muted text-right whitespace-nowrap">Logged</div>
+          <div class="pb-2 pl-5 sm:pl-9 text-[11px] font-semibold text-muted text-right whitespace-nowrap">Weekly Pace</div>
+          ${limRows.map((r, i) => {
+            const pMin = state.logs.filter((l) => l.categoryId === r.cat.id && inScope(l.date)).reduce((s, l) => s + l.minutes, 0);
+            const denom = Math.max(r.denomH || 0, r.actualH > 0 && r.status === 'exceeded' ? r.actualH : 1, 1);
+            const pct = Math.min(100, (r.actualH / denom) * 100);
+            const tone = r.status === 'exceeded' ? 'text-rose-500'
+              : (r.status === 'approaching' || r.status === 'behind') ? 'text-amber-500'
+              : r.status === 'below' ? 'text-sky-500'
+              : 'text-emerald-500';
+            const barCol = r.status === 'exceeded' ? '#f43f5e' : (r.status === 'approaching' ? '#f59e0b' : r.cat.color);
+            return `
+              ${i > 0 ? `<div class="col-span-3 border-t app-divider"></div>` : ''}
+              <div class="py-3 flex items-center gap-2 min-w-0">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.cat.color}"></span>
+                <span class="font-semibold truncate">${esc(r.cat.name)}</span>
+              </div>
+              <div class="py-3 text-right font-mono tabular-nums font-semibold text-primary whitespace-nowrap">${fmtMin(pMin)}<span class="block text-[10px] font-normal text-muted">${fmtMin(Math.round(pMin / scopeDays))}/d</span></div>
+              <div class="py-3 pl-5 sm:pl-9 space-y-1.5 w-full min-w-[148px]">
+                <div class="flex items-center justify-end gap-2 text-[10.5px] sm:text-[11px] whitespace-nowrap leading-none">
+                  <span class="font-semibold ${tone}">${esc(r.statusLabel)}</span>
+                  <span class="font-mono tabular-nums text-muted text-right">${esc(r.paceText)}</span>
+                </div>
+                <div class="w-full h-1.5 rounded-full app-subtle overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${barCol};"></div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
       </div>
-      ${limRows.map((r) => {
-        const pMin = state.logs.filter((l) => l.categoryId === r.cat.id && inScope(l.date)).reduce((s, l) => s + l.minutes, 0);
-        const cap = Math.max(r.cat.upperH || 0, r.cat.targetH || 0, r.actualH, 1);
-        const pct = Math.min(100, (r.actualH / cap) * 100);
-        const tone = r.status === 'exceeded' ? 'text-rose-500' : r.status === 'approaching' ? 'text-amber-500' : r.status === 'below' ? 'text-sky-500' : 'text-emerald-500';
-        const statusTxt = r.status === 'exceeded' ? 'Over' : r.status === 'approaching' ? 'Near' : r.status === 'below' ? 'Low' : 'On track';
-        const barCol = r.status === 'exceeded' ? '#f43f5e' : r.cat.color;
-        return `
-          <div class="grid grid-cols-12 gap-3 py-3 items-center text-xs">
-            <div class="col-span-5 flex items-center gap-2 min-w-0">
-              <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${r.cat.color}"></span>
-              <span class="font-semibold truncate">${esc(r.cat.name)}</span>
-            </div>
-            <div class="col-span-3 text-right font-mono tabular-nums font-semibold text-primary">${fmtMin(pMin)}<span class="block text-[10px] font-normal text-muted">${fmtMin(Math.round(pMin / scopeDays))}/d</span></div>
-            <div class="col-span-4 space-y-1">
-              <div class="flex items-center justify-between gap-2 text-[11px]">
-                <span class="font-semibold ${tone}">${statusTxt}</span>
-                <span class="font-mono tabular-nums text-muted">${fmtHr(r.actualMin)} / ${r.cat.targetH}h</span>
-              </div>
-              <div class="w-full h-1.5 rounded-full app-subtle overflow-hidden">
-                <div class="h-full rounded-full transition-all duration-300" style="width:${pct}%; background:${barCol};"></div>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('')}
-    `;
+    ` : `<p class="py-5 text-center text-xs text-muted">Set a target, min, or max in Plan → Weekly Limits to track pace here.</p>`;
 
     // Time Split — Proportional Rectangle Area Chart (Treemap)
     const sliceData = cats.map((c) => ({
@@ -5476,24 +6077,47 @@
     return [...set].filter(Boolean).sort();
   }
 
-  function tagPickerHtml(inputId, selectedTags = []) {
-    const known = getAllKnownTags();
-    const val = selectedTags.map((tg) => displayTagName(tg)).join(', ');
-    const chips = known.length ? `
-      <div class="flex flex-wrap gap-1 pt-1">
-        ${known.slice(0, 12).map((tg) => {
+  function getSuggestedTags() {
+    const dismissed = new Set(Array.isArray(state.dismissedTagSuggestions) ? state.dismissedTagSuggestions.map((x) => normalizeTagName(x)) : []);
+    return getAllKnownTags().filter((tg) => !dismissed.has(tg));
+  }
+
+  function deleteTagSuggestion(tagName, inputId) {
+    const key = normalizeTagName(tagName);
+    if (!key) return;
+    if (!Array.isArray(state.dismissedTagSuggestions)) state.dismissedTagSuggestions = [];
+    if (!state.dismissedTagSuggestions.includes(key)) state.dismissedTagSuggestions.push(key);
+    saveState();
+    AudioFX.click();
+    const wrap = document.getElementById(`tag-chips-${inputId}`);
+    if (wrap) {
+      wrap.outerHTML = renderTagSuggestionChipsHtml(inputId);
+      refreshIcons();
+    }
+  }
+
+  function renderTagSuggestionChipsHtml(inputId) {
+    const suggested = getSuggestedTags();
+    if (!suggested.length) return `<div id="tag-chips-${inputId}" class="hidden"></div>`;
+    return `
+      <div id="tag-chips-${inputId}" class="flex flex-wrap gap-1 pt-1">
+        ${suggested.slice(0, 12).map((tg) => {
           const td = getTagDef(tg);
           const isWatch = td && (td.watch || td.demoteMsg);
           const shown = displayTagName(tg);
-          return `<button type="button" data-inp="${inputId}" data-tag="${esc(shown)}" onclick="toggleTagChipInInput(this.dataset.inp, this.dataset.tag)" class="px-2 py-0.5 rounded-md app-subtle text-[11px] font-medium ${isWatch ? 'text-rose-500' : 'text-secondary'} hover:text-primary">${esc(shown)}</button>`;
+          return `<span class="inline-flex items-center rounded-md app-subtle text-[11px] font-medium overflow-hidden"><button type="button" data-inp="${inputId}" data-tag="${esc(shown)}" onclick="toggleTagChipInInput(this.dataset.inp, this.dataset.tag)" class="pl-2 pr-1 py-0.5 ${isWatch ? 'text-rose-500' : 'text-secondary'} hover:text-primary">${esc(shown)}</button><button type="button" data-inp="${inputId}" data-tag="${esc(shown)}" onclick="deleteTagSuggestion(this.dataset.tag, this.dataset.inp)" aria-label="Delete suggestion ${esc(shown)}" title="Remove suggestion" class="pr-1.5 pl-0.5 py-0.5 text-muted hover:text-rose-500 flex items-center justify-center"><i data-lucide="x" class="w-3 h-3"></i></button></span>`;
         }).join('')}
       </div>
-    ` : '';
+    `;
+  }
+
+  function tagPickerHtml(inputId, selectedTags = []) {
+    const val = selectedTags.map((tg) => displayTagName(tg)).join(', ');
     return `
       <div class="space-y-1">
         <label for="${inputId}" class="block text-xs font-medium text-muted">Tags (optional, comma-separated)</label>
         <input id="${inputId}" type="text" maxlength="120" value="${esc(val)}" placeholder="e.g. Doomscrolling, Reading" class="app-input w-full min-h-[38px] px-3 rounded-xl text-xs" />
-        ${chips}
+        ${renderTagSuggestionChipsHtml(inputId)}
       </div>
     `;
   }
@@ -5837,7 +6461,6 @@
               <button type="button" onclick="openAssignTasksToBucketModal('${b.id}')" class="min-h-[36px] px-3 rounded-lg text-xs font-semibold text-accent hover:opacity-85 whitespace-nowrap" style="background: var(--bg-surface);">+ Tasks</button>
               ${b.unlocked ? `
                 <button type="button" onclick="openLogBreakModal('${b.id}')" class="min-h-[36px] px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold whitespace-nowrap">Claim Break</button>
-                <button type="button" onclick="startBreakFromBucket('${b.id}')" class="min-h-[36px] px-3.5 rounded-lg text-xs font-semibold text-primary hover:opacity-85 whitespace-nowrap" style="background: var(--bg-surface);">Start Timer</button>
               ` : ''}
             </div>
           ` : ''}
@@ -5853,9 +6476,13 @@
 
     const presetWrap = document.getElementById('reward-quick-presets');
     if (presetWrap) {
-      presetWrap.innerHTML = getUniqueBreakPresetNames().map((name) => `
-        <button type="button" data-name="${esc(name)}" onclick="fillRewardForm(this.dataset.name)" class="px-2.5 py-1 rounded-lg app-subtle text-xs font-medium text-secondary hover:text-primary whitespace-nowrap">${esc(name)}</button>
-      `).join('');
+      const names = getUniqueBreakPresetNames();
+      presetWrap.innerHTML = names.length ? names.map((name) => `
+        <span class="inline-flex items-center rounded-lg app-subtle text-xs font-medium overflow-hidden">
+          <button type="button" data-name="${esc(name)}" onclick="fillRewardForm(this.dataset.name)" class="pl-2.5 pr-1 py-1 text-secondary hover:text-primary whitespace-nowrap">${esc(name)}</button>
+          <button type="button" data-name="${esc(name)}" onclick="deleteBreakPresetByName(this.dataset.name)" aria-label="Delete suggestion ${esc(name)}" title="Remove suggestion" class="pr-2 pl-0.5 py-1 text-muted hover:text-rose-500 flex items-center justify-center"><i data-lucide="x" class="w-3 h-3"></i></button>
+        </span>
+      `).join('') : `<span class="text-[11px] text-muted">No saved suggestions yet</span>`;
     }
     refreshIcons();
   }
@@ -5960,10 +6587,6 @@
             <span class="text-sm font-medium">Daily Focus Goal (h)</span>
             <input type="number" min="0" max="16" step="0.5" value="${state.dailyFocusTargetH ?? 4}" onchange="setDailyFocusTarget(this.value)" class="app-input w-20 min-h-[36px] px-2 rounded-lg text-xs font-mono text-center" />
           </div>
-          <div class="py-3 flex items-center justify-between">
-            <span class="text-sm font-medium">Timer Length</span>
-            <input type="number" min="5" max="90" step="5" value="${state.pomoMinutes || 25}" onchange="setPomoMins(this.value)" class="app-input w-20 min-h-[36px] px-2 rounded-lg text-xs font-mono text-center" />
-          </div>
           <div class="py-3 space-y-2">
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
@@ -6046,9 +6669,13 @@
         const base = createDefaultState();
         const merged = { ...base, ...parsed, timer: { ...base.timer, ...(parsed.timer || {}) }, isDemo: false };
         if (merged.categories.length === 0) merged.categories = base.categories;
+        merged.categories = merged.categories.map((c) => ({ ...c, type: c && c.type === 'balance' ? 'balance' : (c && c.type === 'obligation' ? 'obligation' : 'focus') }));
         if (!Array.isArray(merged.archivedTasks)) merged.archivedTasks = [];
         if (!Array.isArray(merged.buckets)) merged.buckets = [];
         if (!Array.isArray(merged.breakPresets)) merged.breakPresets = [];
+        if (typeof merged.statsFocusOnly !== 'boolean') merged.statsFocusOnly = false;
+        merged.statsIncludeBalance = !merged.statsFocusOnly;
+        if (!merged.hiddenStats || typeof merged.hiddenStats !== 'object') merged.hiddenStats = {};
         if (!Array.isArray(merged.recentCategoryIds)) merged.recentCategoryIds = merged.categories.map((c) => c.id).slice(0, 6);
         const validBk = new Set(merged.buckets.map((b) => b.id));
         const normBk = (t) => {
@@ -6364,16 +6991,18 @@
     assignTaskToBucket, addTaskToBucket, removeTaskFromBucket, toggleTaskBucket,
     openAssignBucketModal, openAssignTasksToBucketModal, startBreakFromBucket, claimBreak,
     openLogBreakModal, toggleBreakLogTime, setBreakLogDate, updateBreakLogSplit, nudgeBreakLogSplit, addBreakLogSplit, removeBreakLogSplit, handleLogBreakSubmit, claimBreakWithoutLogging,
-    handleAddRewardFromPage, fillRewardForm, handleAddBreakPreset, deleteBreakPreset,
+    handleAddRewardFromPage, fillRewardForm, handleAddBreakPreset, deleteBreakPreset, deleteBreakPresetByName,
     handleAddCategory, setNewCatType, openColorPickerModal, pickCategoryColor, renameCategory, toggleCategoryType, cycleCategoryColor, deleteCategory,
-    onTaskDragStart, onTaskDragEnd, onBucketDragOver, onBucketDragLeave, onBucketDrop,
+    onTaskDragStart, onTaskDragEnd, onTaskRowDragOver, onTaskRowDragLeave, onTaskRowDrop, moveTaskOrder, onBucketDragOver, onBucketDragLeave, onBucketDrop,
     flushCompleted, undoFlush, setAgendaFilter, setPlanDate, setPlanEst, pickPlanCategory,
     togglePlanBucketMenu, pickPlanBucket, toggleEditBucketMenu, pickEditTaskBucket,
     setPlanNewCatType, updatePlanNewCatHint, togglePlanNewCatRow, createPlanInlineCategory,
     toggleRestDay, togglePlanImportant, openCatLimitNotesModal, saveCatLimitNotes,
+    addCatAlertMsgRow, clearCatAlertMsgRow, removeCatAlertMsgRow, updateCatAlertUrlHint, openLimitAlertPopup,
     dismissMaxBanner, dismissInactiveAlert, openEndOfWeekAlertModal, openAddStepFor,
     openDailyGoalModal, handleSaveDailyGoal, setDailyFocusTarget, dismissEndOfDayAlert,
     openEditTaskModal, pickEditTaskCat, toggleEditTaskImportant, handleSaveTaskEdit,
+    addEditTaskStep, updateEditTaskStepText, removeEditTaskStep,
     openEditLogModal, pickEditLogCat, handleSaveLogEdit, setEditLogTime, nudgeEditLogTime,
     toggleEditSplitPanel, pickEditSplitCat, setEditSplitMins, updateEditSplitPreview, handleSplitLog,
     openCompleteTaskModal, pickCompleteCat, setCompleteTime, nudgeCompleteTime, handleCompleteTaskSubmit, finishTaskCompletion,
@@ -6383,11 +7012,12 @@
     toggleTimerPanel, setTimerMode, selectFocusCat, selectFocusTask, startTaskNow, toggleTimer, finishTimer, resetTimer,
     openLogTimeModal, setLogModalDate, fillLogRemaining, setLogViewDay, pickLogCat, handleLogTimeSubmit,
     quickLogFocus, logBalance, openCustomBalanceModal, handleCustomBalanceLog, undoLastLog, deleteLog, moveLog,
-    setStatsGran, setStatsTaskFilter, toggleStatsAll, toggleChartCat, setHeatmapFilter, setReadout, setRewardFilter,
+    setStatsGran, setStatsTaskFilter, toggleStatsAll, toggleStatsFocusOnly, toggleChartCat, setHeatmapFilter, setReadout, setRewardFilter,
+    openStatsCustomizeModal, toggleStatSection, showAllStatSections,
     openTrackCategoryModal, addTrackedCategory, removeTrackedCategory, setTrackedPeriod, setTrackedTarget,
     openTrackTagModal, handleAddTrackedTagSubmit, addTrackedTag, removeTrackedTag, setTrackedTagPeriod,
-    openEditTagDefModal, handleSaveTagDef, toggleTagChipInInput,
-    openMotivationModal, addMotivationMessage, deleteMotivationMessage, toggleMotivationMsgAuto,
+    openEditTagDefModal, handleSaveTagDef, toggleTagChipInInput, deleteTagSuggestion,
+    openMotivationModal, addMotivationMessage, openEditMotivationMessageModal, saveMotivationMessageEdit, deleteMotivationMessage, toggleMotivationMsgAuto,
     setMotivationSchedule, setMotivationDailyTime, setMotivationCustomMode, setMotivationIntervalVal, setMotivationIntervalUnit,
     addMotivationCustomTime, removeMotivationCustomTime, setMotivationPlayOrder, toggleMotivationSpeak,
     openEditMotivationMediaModal, updateMotivationUrlHint, handleSaveMotivationMedia, deleteMotivationMedia, toggleMotivationMediaAuto, playMotivationMediaModal,
@@ -6822,11 +7452,12 @@
     const listHtml = msgs.length ? msgs.map((m, i) => {
       const isAuto = !disabledSet.has(m);
       return `
-      <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl app-subtle ${!isManualMode && !isAuto ? 'opacity-65' : ''}">
-        <span class="text-xs text-primary leading-snug flex-1 min-w-0 break-words">${esc(m)}</span>
-        <div class="flex items-center gap-0.5 shrink-0">
+      <div class="p-3 rounded-xl app-subtle space-y-2 ${!isManualMode && !isAuto ? 'opacity-65' : ''}">
+        <p class="text-xs text-primary leading-relaxed break-words w-full">${esc(m)}</p>
+        <div class="flex items-center justify-end gap-1 pt-1.5 border-t app-divider">
           ${!isManualMode ? `<button type="button" onclick="toggleMotivationMsgAuto(${i})" aria-label="${isAuto ? 'Exclude from schedule' : 'Include in schedule'}" title="${isAuto ? 'In auto rotation' : 'Manual only'}" class="min-h-[28px] min-w-[28px] rounded-lg flex items-center justify-center ${isAuto ? 'text-accent' : 'text-muted/60 hover:text-primary'}"><i data-lucide="${isAuto ? 'bell' : 'bell-off'}" class="w-3.5 h-3.5"></i></button>` : ''}
           <button type="button" data-msg="${esc(m)}" onclick="showMotivationPopup(this.dataset.msg)" aria-label="Preview" title="Preview" class="min-h-[28px] min-w-[28px] rounded-lg text-muted hover:text-accent flex items-center justify-center"><i data-lucide="play" class="w-3.5 h-3.5"></i></button>
+          <button type="button" onclick="openEditMotivationMessageModal(${i})" aria-label="Edit" title="Edit" class="min-h-[28px] min-w-[28px] rounded-lg text-muted hover:text-primary flex items-center justify-center"><i data-lucide="pencil" class="w-3 h-3"></i></button>
           <button type="button" onclick="deleteMotivationMessage(${i})" aria-label="Remove" title="Remove" class="min-h-[28px] min-w-[28px] rounded-lg text-muted hover:text-rose-500 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
         </div>
       </div>
@@ -7043,6 +7674,47 @@
     saveState();
     AudioFX.click();
     openMotivationModal();
+  }
+
+  function openEditMotivationMessageModal(idx) {
+    const msgs = Array.isArray(state.motivationMessages) ? state.motivationMessages : [];
+    const current = msgs[idx];
+    if (current === undefined) return;
+    AudioFX.click();
+    openModal(`
+      <form onsubmit="saveMotivationMessageEdit(event, ${idx})" class="space-y-3.5">
+        <div class="flex items-center gap-2 pr-8">
+          <button type="button" onclick="openMotivationModal()" aria-label="Back" class="min-h-[34px] min-w-[34px] rounded-xl app-subtle text-secondary hover:text-primary flex items-center justify-center shrink-0">
+            <i data-lucide="arrow-left" class="w-4 h-4"></i>
+          </button>
+          <h3 class="text-base font-bold">Edit reminder</h3>
+        </div>
+        <textarea id="edit-mot-msg-inp" rows="4" required maxlength="300" class="app-input w-full p-3 rounded-xl text-xs leading-relaxed resize-y">${esc(current)}</textarea>
+        <div class="flex gap-2">
+          <button type="submit" class="flex-1 min-h-[40px] rounded-xl text-xs font-semibold text-white" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Save changes</button>
+          <button type="button" onclick="openMotivationModal()" class="min-h-[40px] px-4 rounded-xl app-subtle text-xs font-semibold text-secondary">Cancel</button>
+        </div>
+      </form>
+    `);
+    const ta = document.getElementById('edit-mot-msg-inp');
+    if (ta) { ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+  }
+
+  function saveMotivationMessageEdit(e, idx) {
+    e.preventDefault();
+    if (!Array.isArray(state.motivationMessages) || state.motivationMessages[idx] === undefined) return;
+    const next = (document.getElementById('edit-mot-msg-inp')?.value || '').trim();
+    if (!next) return;
+    const oldMsg = state.motivationMessages[idx];
+    state.motivationMessages[idx] = next;
+    if (Array.isArray(state.motivationDisabledMsgs)) {
+      const pos = state.motivationDisabledMsgs.indexOf(oldMsg);
+      if (pos !== -1) state.motivationDisabledMsgs[pos] = next;
+    }
+    saveState();
+    AudioFX.complete();
+    openMotivationModal();
+    showToast('Reminder updated', '', null, 1600, 'success');
   }
 
   function deleteMotivationMessage(idx) {

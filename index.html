@@ -195,6 +195,8 @@
     .text-primary { color: var(--text-primary); }
     .text-secondary { color: var(--text-secondary); }
     .text-muted { color: var(--text-muted); }
+    .text-tag { color: #7c8798; }
+    html.dark .text-tag { color: #727f94; }
     .text-accent { color: var(--accent-text); }
     .tabular-nums { font-variant-numeric: tabular-nums; }
 
@@ -429,16 +431,39 @@
       position: relative;
       overflow: hidden;
       background-color: var(--bg-surface);
-      border: 1px solid var(--border-hairline);
-      box-shadow: 0 6px 20px -12px rgba(0, 0, 0, 0.28);
+      border: 1.5px solid var(--border-hairline);
+      box-shadow: 0 8px 22px -14px rgba(0, 0, 0, 0.28);
     }
     .alert-warn {
-      border-color: rgba(245, 158, 11, 0.28);
-      background-image: linear-gradient(135deg, rgba(245, 158, 11, 0.08), transparent 65%);
+      border-color: rgba(217, 119, 6, 0.45);
     }
     .alert-danger {
-      border-color: rgba(244, 63, 94, 0.26);
-      background-image: linear-gradient(135deg, rgba(244, 63, 94, 0.08), transparent 65%);
+      border-color: rgba(225, 29, 72, 0.48);
+    }
+
+    .limit-alert-card {
+      background-color: var(--bg-surface);
+      border-radius: 14px;
+      border: 1px solid var(--border-hairline);
+      box-shadow: 0 2px 10px -4px rgba(0, 0, 0, 0.14);
+      transition: border-color 140ms ease, box-shadow 140ms ease;
+    }
+    .limit-alert-card:hover {
+      box-shadow: 0 6px 18px -8px rgba(0, 0, 0, 0.22);
+    }
+    .limit-alert-card-danger {
+      border-color: rgba(225, 29, 72, 0.34);
+    }
+    .limit-alert-card-warn {
+      border-color: rgba(217, 119, 6, 0.34);
+    }
+    .limit-modal-ring-danger {
+      border: 1px solid rgba(225, 29, 72, 0.38);
+      box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.42);
+    }
+    .limit-modal-ring-warn {
+      border: 1px solid rgba(217, 119, 6, 0.38);
+      box-shadow: 0 20px 50px -16px rgba(0, 0, 0, 0.42);
     }
 
     @keyframes spin-slow {
@@ -630,16 +655,12 @@
           <!-- Separate dismissible alert cards for exceeded max limits (shown individually) -->
           <div id="day-limit-banners" class="hidden space-y-2"></div>
 
-          <!-- 1. COMPACT LOG TIME CARD (Timer toggled on demand!) -->
+          <!-- 1. COMPACT LOG TIME CARD -->
           <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2.5 min-w-0">
                 <h2 class="text-base font-bold whitespace-nowrap">Log Time</h2>
               </div>
-              <button type="button" id="btn-toggle-timer" onclick="toggleTimerPanel()" class="min-h-[36px] px-3 rounded-xl app-subtle text-xs font-semibold text-secondary hover:text-primary flex items-center gap-1.5 whitespace-nowrap transition-colors">
-                <i data-lucide="timer" class="w-3.5 h-3.5"></i>
-                <span id="btn-toggle-timer-label">Show Timer</span>
-              </button>
             </div>
 
             <div class="flex flex-wrap items-center gap-2">
@@ -647,6 +668,7 @@
                 <i data-lucide="plus" class="w-4 h-4"></i>
                 <span>Log Time</span>
               </button>
+              <button type="button" onclick="openLogTimeModal(10)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+10m</button>
               <button type="button" onclick="openLogTimeModal(15)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+15m</button>
               <button type="button" onclick="openLogTimeModal(25)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+25m</button>
               <button type="button" onclick="openLogTimeModal(30)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+30m</button>
@@ -656,62 +678,7 @@
               <button type="button" onclick="openLogTimeModal(120)" class="min-h-[42px] px-3.5 rounded-xl app-subtle text-xs font-mono font-semibold text-secondary hover:text-primary whitespace-nowrap">+2h</button>
             </div>
 
-            <!-- Collapsible Timer Panel (hidden by default unless toggled) -->
-            <div id="focus-timer-panel" class="hidden border-t app-divider pt-5">
-              <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-
-                <!-- Timer Ring -->
-                <div class="lg:col-span-4 flex flex-col items-center">
-                  <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-[11px] font-semibold mb-3">
-                    <button type="button" id="mode-pomo" onclick="setTimerMode('pomodoro')" class="px-2.5 py-1 rounded-md whitespace-nowrap">25m</button>
-                    <button type="button" id="mode-ignition" onclick="setTimerMode('ignition')" class="px-2.5 py-1 rounded-md whitespace-nowrap">5m</button>
-                    <button type="button" id="mode-open" onclick="setTimerMode('stopwatch')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Open</button>
-                  </div>
-
-                  <div class="relative w-44 h-44 flex items-center justify-center">
-                    <svg class="w-full h-full -rotate-90" viewBox="0 0 160 160" aria-hidden="true">
-                      <circle cx="80" cy="80" r="68" fill="none" stroke="var(--bg-subtle)" stroke-width="9" />
-                      <circle id="timer-ring" cx="80" cy="80" r="68" fill="none" stroke="#6366f1" stroke-width="9" stroke-linecap="round" stroke-dasharray="427.26" stroke-dashoffset="0" style="transition: stroke-dashoffset 250ms linear, stroke 200ms ease;" />
-                    </svg>
-                    <div class="absolute inset-0 flex flex-col items-center justify-center text-center px-3">
-                      <span id="timer-phase" class="text-[11px] font-semibold text-muted whitespace-nowrap">Ready</span>
-                      <span id="timer-display" class="font-mono text-4xl font-bold tracking-tight tabular-nums text-primary mt-0.5">25:00</span>
-                      <span id="timer-cat-badge" class="text-[11px] font-semibold mt-1 truncate max-w-[120px]">Study</span>
-                    </div>
-                  </div>
-                  <div id="timer-linked-task" class="text-xs text-muted truncate max-w-[230px] mt-1.5 min-h-[16px]"></div>
-
-                  <div class="flex items-center gap-2 mt-3 w-full max-w-[230px]">
-                    <button type="button" id="btn-timer-main" onclick="toggleTimer()" class="flex-1 min-h-[44px] px-4 rounded-xl text-sm font-medium text-white flex items-center justify-center gap-2 transition-opacity hover:opacity-90 active:scale-[0.98]" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">
-                      <i data-lucide="play" class="w-4 h-4"></i>
-                      <span>Start</span>
-                    </button>
-                    <button type="button" id="btn-timer-log" onclick="finishTimer(false)" class="hidden min-h-[44px] px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-bold flex items-center justify-center gap-1 whitespace-nowrap">
-                      <i data-lucide="check" class="w-4 h-4"></i>
-                      <span>Log</span>
-                    </button>
-                    <button type="button" id="btn-timer-reset" onclick="resetTimer()" aria-label="Reset" class="hidden min-h-[44px] min-w-[44px] rounded-xl app-subtle text-secondary hover:text-rose-500 flex items-center justify-center">
-                      <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
-                    </button>
-                  </div>
-                </div>
-
-                <!-- Category Picker + Direct Task List -->
-                <div class="lg:col-span-8 space-y-4 min-w-0">
-                  <div class="flex flex-wrap items-center gap-1.5" id="focus-cat-bar"></div>
-
-                  <div class="border-t app-divider pt-3">
-                    <div class="flex items-center justify-between mb-2">
-                      <span id="focus-list-title" class="text-xs font-bold text-secondary whitespace-nowrap">Study Tasks</span>
-                      <button type="button" onclick="switchTab('plan')" class="text-xs font-semibold text-accent hover:underline whitespace-nowrap">+ Plan</button>
-                    </div>
-                    <div id="focus-cat-tasks" class="space-y-1.5 max-h-44 overflow-y-auto pr-1"></div>
-                  </div>
-
-                  <div id="focus-active-steps" class="hidden border-t app-divider pt-3 space-y-1.5"></div>
-                </div>
-              </div>
-            </div>
+            <div id="log-card-total-row" class="text-xs font-mono tabular-nums text-muted pt-0.5">Total logged today: 0m</div>
           </div>
 
           <!-- 2. Main Day Grid: Agenda (left) | Buckets & Log (right) -->
@@ -750,20 +717,8 @@
               </div>
             </div>
 
-            <!-- Right Column: Upcoming Break Buckets + Today's Log -->
+            <!-- Right Column: Today's Log -->
             <div class="lg:col-span-5 space-y-5 min-w-0">
-
-              <!-- Upcoming Break Buckets -->
-              <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3">
-                <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
-                  <h2 class="text-base font-bold whitespace-nowrap">Buckets</h2>
-                  <button type="button" onclick="openNewBucketModal()" class="min-h-[34px] px-2.5 rounded-lg app-subtle text-xs font-semibold text-accent hover:opacity-90 flex items-center gap-1 whitespace-nowrap">
-                    <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-                    <span>Add</span>
-                  </button>
-                </div>
-                <div id="buckets-list" class="space-y-3"></div>
-              </div>
 
               <!-- Today's / Yesterday's Activity Log + 24h Day Timeline -->
               <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3">
@@ -907,17 +862,28 @@
 
         <!-- ==================== TAB 3: STATS ==================== -->
         <section id="tab-stats" class="hidden space-y-5 anim-in">
-          <div class="flex items-center justify-between gap-3 px-1">
+          <div class="flex flex-wrap items-center justify-between gap-3 px-1">
             <h1 class="page-title text-[22px] text-secondary whitespace-nowrap">Stats</h1>
-            <div class="flex items-center gap-0.5 p-1 rounded-xl app-subtle text-xs font-semibold">
-              <button type="button" id="gran-daily" onclick="setStatsGran('daily')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Daily</button>
-              <button type="button" id="gran-weekly" onclick="setStatsGran('weekly')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Weekly</button>
-              <button type="button" id="gran-monthly" onclick="setStatsGran('monthly')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Monthly</button>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="openStatsCustomizeModal()" class="min-h-[36px] px-3 rounded-xl app-subtle text-secondary hover:text-primary text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap">
+                <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                <span>Customize</span>
+              </button>
+              <div class="flex items-center gap-0.5 p-1 rounded-xl app-subtle text-xs font-semibold">
+                <button type="button" id="gran-daily" onclick="setStatsGran('daily')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Daily</button>
+                <button type="button" id="gran-weekly" onclick="setStatsGran('weekly')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Weekly</button>
+                <button type="button" id="gran-monthly" onclick="setStatsGran('monthly')" class="px-3 py-1.5 rounded-lg whitespace-nowrap">Monthly</button>
+              </div>
             </div>
           </div>
 
+          <div id="stats-all-hidden-empty" class="hidden app-surface rounded-2xl p-8 text-center space-y-2.5">
+            <p class="text-sm text-secondary font-medium">All stats sections are hidden</p>
+            <button type="button" onclick="showAllStatSections()" class="min-h-[36px] px-4 rounded-xl text-xs font-semibold text-white" style="background: linear-gradient(135deg, var(--accent), var(--accent-2));">Show All Stats</button>
+          </div>
+
           <!-- Side-by-Side KPI Strip -->
-          <div class="grid grid-cols-2 gap-3.5">
+          <div id="stats-sec-kpis" class="grid grid-cols-2 gap-3.5">
             <div class="app-surface rounded-2xl p-4">
               <div class="text-xs font-medium text-muted" id="kpi-logged-label">Logged</div>
               <div id="kpi-logged" class="text-2xl font-bold font-mono tabular-nums mt-1">0m</div>
@@ -931,13 +897,9 @@
           </div>
 
           <!-- Full-Width Actual Time Logged Chart -->
-          <div class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
+          <div id="stats-sec-timeLogged" class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
             <div class="flex items-center justify-between gap-2">
               <h2 class="text-base font-bold whitespace-nowrap">Time Logged</h2>
-              <label class="flex items-center gap-1.5 text-xs font-medium text-secondary cursor-pointer whitespace-nowrap">
-                <input id="stats-all-cats" type="checkbox" onchange="toggleStatsAll(this.checked)" class="app-checkbox w-4 h-4 shrink-0" />
-                <span>All 24h</span>
-              </label>
             </div>
             <div id="stacked-legend" class="flex flex-wrap items-center gap-1.5 text-xs text-secondary"></div>
             <div id="stacked-chart" class="w-full flex-1 min-h-[240px] flex flex-col"></div>
@@ -945,7 +907,7 @@
           </div>
 
           <!-- Time Split Rectangle Area Chart (Treemap) -->
-          <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+          <div id="stats-sec-timeSplit" class="app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
             <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
               <h2 class="text-base font-bold whitespace-nowrap">Time Split</h2>
               <span id="stats-split-total" class="text-xs font-mono tabular-nums text-muted whitespace-nowrap">0h</span>
@@ -956,13 +918,13 @@
           </div>
 
           <!-- Section Divider: Ongoing charts (independent of Daily / Weekly / Monthly) -->
-          <div class="pt-3 flex items-center gap-3 px-1">
+          <div id="stats-ongoing-divider" class="pt-3 flex items-center gap-3 px-1">
             <span class="text-xs font-semibold uppercase tracking-wider text-muted whitespace-nowrap">Ongoing</span>
             <span class="flex-1 h-px" style="background-color: var(--border-hairline);"></span>
           </div>
 
           <!-- 28-Day Consistency Heatmap -->
-          <div class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
+          <div id="stats-sec-heatmap" class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
             <h2 class="text-base font-bold whitespace-nowrap">28-Day Consistency</h2>
             <div id="heatmap-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1"></div>
             <div id="stats-heatmap" class="grid grid-cols-7 gap-1.5 sm:gap-2"></div>
@@ -973,25 +935,27 @@
           </div>
 
           <!-- Tasks Completed vs Assigned Daily Comparison Chart -->
-          <div id="stats-tasks-chart-card" class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
-            <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
-              <h2 class="text-base font-bold whitespace-nowrap">Tasks vs Assigned</h2>
-              <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-[11px] font-semibold">
-                <button type="button" id="stats-tf-all" onclick="setStatsTaskFilter('all')" class="px-2.5 py-1 rounded-md whitespace-nowrap">All</button>
-                <button type="button" id="stats-tf-important" onclick="setStatsTaskFilter('important')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Important</button>
+          <div id="stats-sec-tasksVsAssigned" class="app-surface rounded-2xl p-4 sm:p-5 flex flex-col gap-3 min-w-0">
+            <div id="stats-tasks-chart-card" class="flex flex-col gap-3 min-w-0">
+              <div class="flex items-center justify-between gap-2 pb-2 border-b app-divider">
+                <h2 class="text-base font-bold whitespace-nowrap">Tasks vs Assigned</h2>
+                <div class="flex items-center gap-0.5 p-0.5 rounded-lg app-subtle text-[11px] font-semibold">
+                  <button type="button" id="stats-tf-all" onclick="setStatsTaskFilter('all')" class="px-2.5 py-1 rounded-md whitespace-nowrap">All</button>
+                  <button type="button" id="stats-tf-important" onclick="setStatsTaskFilter('important')" class="px-2.5 py-1 rounded-md whitespace-nowrap">Important</button>
+                </div>
               </div>
+              <div class="flex items-center gap-4 text-[11px] text-muted">
+                <span class="inline-flex items-center gap-1.5"><span class="box-border w-2.5 h-2.5 rounded-sm bg-emerald-500 border border-transparent inline-block shrink-0"></span>Completed</span>
+                <span class="inline-flex items-center gap-1.5"><span class="box-border w-2.5 h-2.5 rounded-sm app-subtle border app-divider inline-block shrink-0"></span>Assigned</span>
+              </div>
+              <div id="stats-tasks-chart" class="w-full flex flex-col"></div>
+              <div id="stats-tasks-readout" class="text-xs font-mono tabular-nums text-muted text-right min-h-[16px]"></div>
+              <div id="stats-tasks-feedback" class="hidden"></div>
             </div>
-            <div class="flex items-center gap-4 text-[11px] text-muted">
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-500 inline-block"></span>Completed</span>
-              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm app-subtle border app-divider inline-block"></span>Assigned</span>
-            </div>
-            <div id="stats-tasks-chart" class="w-full flex flex-col"></div>
-            <div id="stats-tasks-readout" class="text-xs font-mono tabular-nums text-muted text-right min-h-[16px]"></div>
-            <div id="stats-tasks-feedback" class="hidden"></div>
           </div>
 
           <!-- Custom Watchlist Trend Line Charts (Categories & Selected Tags) -->
-          <div class="space-y-4">
+          <div id="stats-sec-trackedTrends" class="space-y-4">
             <div class="flex flex-wrap items-center justify-between gap-2 px-1">
               <h2 class="text-base font-semibold text-primary whitespace-nowrap">Tracked Trends</h2>
               <div class="flex items-center gap-1.5">
@@ -1010,7 +974,7 @@
           </div>
 
           <!-- Practical Category Breakdown & Weekly Pace -->
-          <div class="app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
+          <div id="stats-sec-categoryBreakdown" class="app-surface rounded-2xl p-4 sm:p-5 space-y-3 min-w-0">
             <div class="flex items-center justify-between pb-2 border-b app-divider">
               <h2 class="text-base font-bold whitespace-nowrap">Category Breakdown</h2>
               <button type="button" onclick="switchTab('plan')" class="text-xs font-semibold text-accent hover:underline whitespace-nowrap">Edit Limits</button>
@@ -1115,6 +1079,6 @@
   </div>
 
   <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" onchange="handleImportJson(event)" />
-  <script src="./app.js?v=41"></script>
+  <script src="./app.js?v=50"></script>
 </body>
 </html>
